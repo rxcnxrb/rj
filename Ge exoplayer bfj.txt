@@ -1,0 +1,4363 @@
+
+
+// FILE: gradle.properties
+android.useAndroidX=true
+android.enableJetifier=true
+org.gradle.jvmargs=-Xmx4096m
+android.nonTransitiveRClass=false
+android.nonFinalResIds=false
+
+// FILE: settings.gradle
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "ExoPlayerExample"
+include ':app'
+
+// FILE: build.gradle
+buildscript {
+    ext {
+        kotlin_version = "1.9.20"
+    }
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.2.0'
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+    }
+}
+
+task clean(type: Delete) {
+    delete rootProject.buildDir
+}
+
+// FILE: app/build.gradle
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.example.exoplayer'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.example.exoplayer"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        vectorDrawables {
+            useSupportLibrary true
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+    
+    buildFeatures {
+        viewBinding true
+        buildConfig true
+    }
+    
+    packagingOptions {
+        resources {
+            excludes += '/META-INF/{AL2.0,LGPL2.1}'
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.12.0'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'androidx.activity:activity-ktx:1.8.2'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.7.0'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    implementation 'androidx.documentfile:documentfile:1.0.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3'
+    
+    // ExoPlayer
+    implementation 'androidx.media3:media3-exoplayer:1.2.0'
+    implementation 'androidx.media3:media3-ui:1.2.0'
+    implementation 'androidx.media3:media3-common:1.2.0'
+    implementation 'androidx.media3:media3-session:1.2.0'
+    
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.1.5'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.1'
+}
+
+// FILE: gradle/wrapper/gradle-wrapper.properties
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-8.5-all.zip
+
+// FILE: app/proguard-rules.pro
+-keep class androidx.media3.** { *; }
+-dontwarn androidx.media3.**
+
+// FILE: app/src/main/AndroidManifest.xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <application
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ExoPlayerExample"
+        android:requestLegacyExternalStorage="true"
+        tools:targetApi="34">
+        
+        <service android:name=".PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+        
+        <service android:name=".FloatingWidgetService" android:exported="false" />
+        
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
+
+// FILE: app/src/main/java/com/example/exoplayer/FloatingWidgetService.kt
+package com.example.exoplayer
+
+import android.app.Service
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.content.SharedPreferences
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.FrameLayout
+import androidx.media3.common.Player
+
+class FloatingWidgetService : Service() {
+
+    companion object {
+        private const val ACTION_APPLY_SETTINGS = "com.example.exoplayer.action.APPLY_FLOATING_WIDGET_SETTINGS"
+        private const val ACTION_PLAYER_VIEW_RECT = "com.example.exoplayer.action.PLAYER_VIEW_RECT"
+
+        fun requestApplySettings(context: Context) {
+            val intent = Intent(ACTION_APPLY_SETTINGS).setPackage(context.packageName)
+            context.sendBroadcast(intent)
+        }
+
+        private fun dpToPx(context: Context, dp: Int): Int {
+            return TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                dp.toFloat(),
+                context.resources.displayMetrics
+            ).toInt()
+        }
+    }
+
+    private var windowManager: WindowManager? = null
+    private var floatingView: FrameLayout? = null
+    private var playPauseButton: Button? = null
+    private var playbackService: PlaybackService? = null
+    private var isBound = false
+    private var playerListener: Player.Listener? = null
+
+    private lateinit var prefs: SharedPreferences
+
+    private var playerViewRect: Rect? = null
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var moveEnterRunnable: Runnable? = null
+    private var moveExitRunnable: Runnable? = null
+    private var isMoveMode = false
+
+    private var pendingAlpha = -1
+    private var pendingWidthPx = 0
+    private var pendingHeightPx = 0
+    private val applySettingsRunnable = Runnable { applyPendingSettings() }
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        when (key) {
+            "widget_alpha", "widget_width_dp", "widget_height_dp" -> scheduleApplySettings()
+        }
+    }
+
+    private val params by lazy {
+        val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+        WindowManager.LayoutParams(
+            dpToPx(this, prefs.getInt("widget_width_dp", 100)),
+            dpToPx(this, prefs.getInt("widget_height_dp", 60)),
+            layoutFlag,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = prefs.getInt("widget_pos_x", 0)
+            y = prefs.getInt("widget_pos_y", 100)
+        }
+    }
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(className: ComponentName, service: IBinder) {
+            val binder = service as PlaybackService.LocalBinder
+            playbackService = binder.getService()
+            isBound = true
+            setupPlayerListener()
+            updateButtonState()
+        }
+
+        override fun onServiceDisconnected(arg0: ComponentName) {
+            isBound = false
+            playbackService = null
+        }
+    }
+
+    private val applyReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ACTION_APPLY_SETTINGS) {
+                scheduleApplySettings()
+            }
+        }
+    }
+
+    private val playerViewRectReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_PLAYER_VIEW_RECT) return
+            val visible = intent.getBooleanExtra("visible", false)
+            playerViewRect = if (visible) {
+                Rect(
+                    intent.getIntExtra("left", 0),
+                    intent.getIntExtra("top", 0),
+                    intent.getIntExtra("right", 0),
+                    intent.getIntExtra("bottom", 0)
+                )
+            } else {
+                null
+            }
+            updateOverlapVisibility()
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? {
+        return null
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+
+        prefs = getSharedPreferences("player_settings", Context.MODE_PRIVATE)
+        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+
+        val applyFilter = android.content.IntentFilter(ACTION_APPLY_SETTINGS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(applyReceiver, applyFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(applyReceiver, applyFilter)
+        }
+
+        val rectFilter = android.content.IntentFilter(ACTION_PLAYER_VIEW_RECT)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(playerViewRectReceiver, rectFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(playerViewRectReceiver, rectFilter)
+        }
+
+        val intent = Intent(this, PlaybackService::class.java)
+        bindService(intent, connection, Context.BIND_AUTO_CREATE)
+
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        createFloatingView()
+    }
+
+    private fun createFloatingView() {
+        floatingView = FrameLayout(this)
+        floatingView!!.setBackgroundColor(Color.GRAY)
+
+        val alpha = prefs.getInt("widget_alpha", 100).coerceIn(0, 100)
+        applyAlpha(alpha)
+
+        playPauseButton = Button(this)
+        playPauseButton!!.text = "Play/Pause"
+        playPauseButton!!.background = null
+
+        val btnParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT
+        )
+        btnParams.gravity = Gravity.CENTER
+        floatingView!!.addView(playPauseButton, btnParams)
+
+        attachMoveTouchHandler()
+
+        try {
+            windowManager!!.addView(floatingView, params)
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun attachMoveTouchHandler() {
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        val touchListener = object : View.OnTouchListener {
+            private var initialX = 0
+            private var initialY = 0
+            private var initialTouchX = 0f
+            private var initialTouchY = 0f
+            private var downTimeMs = 0L
+            private var movedBeyondSlop = false
+
+            override fun onTouch(v: View, event: MotionEvent): Boolean {
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        initialX = params.x
+                        initialY = params.y
+                        initialTouchX = event.rawX
+                        initialTouchY = event.rawY
+                        downTimeMs = System.currentTimeMillis()
+                        movedBeyondSlop = false
+                        scheduleMoveTimers()
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = event.rawX - initialTouchX
+                        val dy = event.rawY - initialTouchY
+                        if (!movedBeyondSlop &&
+                            (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)
+                        ) {
+                            movedBeyondSlop = true
+                        }
+                        if (isMoveMode) {
+                            params.x = initialX + dx.toInt()
+                            params.y = initialY + dy.toInt()
+                            try {
+                                windowManager?.updateViewLayout(floatingView, params)
+                            } catch (_: Exception) {
+                            }
+                            updateOverlapVisibility()
+                        }
+                        return true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        cancelMoveTimers()
+                        if (isMoveMode) {
+                            isMoveMode = false
+                            savePosition()
+                        } else if (event.action == MotionEvent.ACTION_UP && !movedBeyondSlop) {
+                            togglePlayback()
+                        }
+                        return true
+                    }
+                }
+                return false
+            }
+        }
+        floatingView!!.setOnTouchListener(touchListener)
+        playPauseButton!!.setOnTouchListener(touchListener)
+    }
+
+    private fun scheduleMoveTimers() {
+        cancelMoveTimers()
+        moveEnterRunnable = Runnable {
+            isMoveMode = true
+            floatingView?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+        mainHandler.postDelayed(moveEnterRunnable!!, 500L)
+
+        moveExitRunnable = Runnable {
+            if (isMoveMode) {
+                isMoveMode = false
+                savePosition()
+            }
+        }
+        mainHandler.postDelayed(moveExitRunnable!!, 14000L)
+    }
+
+    private fun cancelMoveTimers() {
+        moveEnterRunnable?.let { mainHandler.removeCallbacks(it) }
+        moveExitRunnable?.let { mainHandler.removeCallbacks(it) }
+        moveEnterRunnable = null
+        moveExitRunnable = null
+    }
+
+    private fun savePosition() {
+        prefs.edit()
+            .putInt("widget_pos_x", params.x)
+            .putInt("widget_pos_y", params.y)
+            .apply()
+    }
+
+    private fun applyAlpha(alphaPercent: Int) {
+        val alpha = (alphaPercent.coerceIn(0, 100)) / 100f
+        floatingView?.alpha = alpha
+        playPauseButton?.isClickable = alpha > 0f
+    }
+
+    private fun scheduleApplySettings() {
+        mainHandler.removeCallbacks(applySettingsRunnable)
+        mainHandler.postDelayed(applySettingsRunnable, 200L)
+    }
+
+    private fun applyPendingSettings() {
+        val v = floatingView ?: return
+        val a = prefs.getInt("widget_alpha", 100).coerceIn(0, 100)
+        val w = dpToPx(this, prefs.getInt("widget_width_dp", 100).coerceIn(60, 400))
+        val h = dpToPx(this, prefs.getInt("widget_height_dp", 60).coerceIn(30, 300))
+        if (a != pendingAlpha) {
+            applyAlpha(a)
+            pendingAlpha = a
+        }
+        if (w != params.width || h != params.height) {
+            params.width = w
+            params.height = h
+            try {
+                windowManager?.updateViewLayout(v, params)
+            } catch (_: Exception) {
+            }
+        }
+        pendingWidthPx = w
+        pendingHeightPx = h
+    }
+
+    private fun togglePlayback() {
+        if (!isBound || playbackService == null) return
+        val player = playbackService!!.player
+        if (player.isPlaying) player.pause() else player.play()
+        updateButtonState()
+    }
+
+    private fun setupPlayerListener() {
+        val player = playbackService?.player ?: return
+
+        playerListener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                updateButtonState()
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                updateButtonState()
+            }
+        }
+        player.addListener(playerListener!!)
+    }
+
+    private fun updateButtonState() {
+        if (!isBound || playbackService == null) return
+        val isPlaying = playbackService!!.player.isPlaying
+        playPauseButton!!.text = if (isPlaying) "" else ""
+    }
+
+    private fun updateOverlapVisibility() {
+        val v = floatingView ?: return
+        val playerRect = playerViewRect
+        if (playerRect == null) {
+            v.visibility = View.VISIBLE
+            return
+        }
+        val widgetRect = Rect(
+            params.x,
+            params.y,
+            params.x + params.width,
+            params.y + params.height
+        )
+        if (Rect.intersects(playerRect, widgetRect)) {
+            if (isMoveMode) {
+                isMoveMode = false
+                cancelMoveTimers()
+                savePosition()
+            }
+            v.visibility = View.GONE
+        } else {
+            v.visibility = View.VISIBLE
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        cancelMoveTimers()
+        mainHandler.removeCallbacks(applySettingsRunnable)
+        try {
+            unregisterReceiver(applyReceiver)
+        } catch (_: Exception) {
+        }
+        try {
+            unregisterReceiver(playerViewRectReceiver)
+        } catch (_: Exception) {
+        }
+        prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        if (isMoveMode) {
+            isMoveMode = false
+            savePosition()
+        }
+        if (floatingView != null) {
+            try {
+                windowManager!!.removeView(floatingView)
+            } catch (_: Exception) {
+            }
+        }
+        if (isBound) {
+            playbackService?.player?.removeListener(playerListener!!)
+            unbindService(connection)
+            isBound = false
+        }
+    }
+}
+
+// FILE: app/src/main/java/com/example/exoplayer/PlaybackService.kt
+package com.example.exoplayer
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.os.Binder
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import androidx.core.app.NotificationCompat
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaStyleNotificationHelper
+import java.io.File
+
+class PlaybackService : androidx.media3.session.MediaSessionService() {
+    private val binder = LocalBinder()
+    lateinit var player: ExoPlayer
+    private var mediaSession: MediaSession? = null
+    private lateinit var prefs: SharedPreferences
+    
+    companion object {
+        const val NOTIFICATION_ID = 1
+        const val NOTIFICATION_CHANNEL_ID = "playback_channel"
+    }
+
+    inner class LocalBinder : Binder() {
+        fun getService(): PlaybackService = this@PlaybackService
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        prefs = getSharedPreferences("player_settings", Context.MODE_PRIVATE)
+        player = ExoPlayer.Builder(this).build()
+        mediaSession = MediaSession.Builder(this, player).build()
+        createNotificationChannel()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
+    
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForeground(NOTIFICATION_ID, buildNotification())
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        player.stop()
+        player.release()
+        mediaSession?.release()
+        mediaSession = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
+    
+    private fun buildNotification(): Notification {
+        val pendingIntent = Intent(this, MainActivity::class.java).let {
+            PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+        val notification = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+            .setContentTitle(player.mediaMetadata.title ?: "Playing Media")
+            .setContentText(player.mediaMetadata.artist ?: "")
+            .setSmallIcon(R.drawable.ic_play_arrow)
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        mediaSession?.let { notification.setStyle(MediaStyleNotificationHelper.MediaStyle(it).setShowActionsInCompactView(0, 1, 2)) }
+        return notification.build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(NOTIFICATION_CHANNEL_ID, "Playback", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+   
+    override fun onBind(intent: Intent?): IBinder { 
+        super.onBind(intent)
+        return binder 
+    }
+    
+    override fun onDestroy() {
+        mediaSession?.run {
+            player.release()
+            release()
+            mediaSession = null
+        }
+        super.onDestroy()
+    }
+}
+
+// FILE: app/src/main/java/com/example/exoplayer/SettingsFragment.kt
+package com.example.exoplayer
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.SeekBar
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.example.exoplayer.databinding.FragmentSettingsBinding
+import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.example.exoplayer.FloatingWidgetService
+
+class SettingsFragment : BottomSheetDialogFragment() {
+    private var _b: FragmentSettingsBinding? = null
+    private val b get() = _b!!
+    
+    // Лаунчер для запроса разрешения на отображение поверх других окон
+    private val overlayPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (Settings.canDrawOverlays(requireContext())) {
+                toggleWidgetService(true)
+                b.switchFloatingWidget.isChecked = true
+            } else {
+                b.switchFloatingWidget.isChecked = false
+                Toast.makeText(requireContext(), "Permission denied", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    
+    // Лаунчер для выбора файла базы данных
+    private val restoreDbLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri?.let {
+            performRestore(it)
+        }
+    }
+    
+    private val hidePlaylistHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var hidePlaylistRunnable: Runnable? = null
+    
+    // Лаунчер для выбора каталога сохранения базы данных
+    private val backupDbLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        uri?.let {
+            performBackup(it)
+        }
+    }
+
+    override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?): View { 
+        _b = FragmentSettingsBinding.inflate(i, c, false)
+        return b.root 
+    }
+    
+    override fun onViewCreated(v: View, s: Bundle?) {
+        super.onViewCreated(v, s)
+        val p = requireActivity().getSharedPreferences("player_settings", Context.MODE_PRIVATE)
+        val a = activity as? MainActivity
+        
+        b.switchSkipButton.isChecked = p.getBoolean("skip_button_visible", false)
+        b.switchRepeatButton.isChecked = p.getBoolean("repeat_button_visible", true)
+        b.switchHideTime.isChecked = p.getBoolean("hide_time_visible", false)
+        b.switchDeleteButton.isChecked = p.getBoolean("delete_button_visible", true)
+        b.switchHidePlay.isChecked = p.getBoolean("hide_play_enabled", false)
+        b.switchTimerPause.isChecked = p.getBoolean("timer_paused", false)
+
+        setupBrightnessControls(p, a)
+        setupFloatingWidgetControls(p)
+        setupSectionsControls(p)
+        
+        // Настройка переключателя виджета
+        b.switchFloatingWidget.isChecked = isWidgetServiceRunning()
+
+
+
+        b.switchSkipButton.setOnCheckedChangeListener { _, c -> 
+            p.edit().putBoolean("skip_button_visible", c).apply()
+            a?.updateUiFromSettings() 
+        }
+        b.switchRepeatButton.setOnCheckedChangeListener { _, c -> 
+            p.edit().putBoolean("repeat_button_visible", c).apply()
+            a?.updateUiFromSettings() 
+        }
+        b.switchHideTime.setOnCheckedChangeListener { _, c -> 
+            p.edit().putBoolean("hide_time_visible", c).apply()
+            a?.updateUiFromSettings() 
+        }
+        b.switchDeleteButton.setOnCheckedChangeListener { _, c -> 
+            p.edit().putBoolean("delete_button_visible", c).apply()
+            a?.updateUiFromSettings() 
+        }
+        b.switchHidePlay.setOnCheckedChangeListener { _, c ->
+            p.edit().putBoolean("hide_play_enabled", c).apply()
+            a?.updateHidePlaylistBehavior()
+        }
+
+        // Обработка переключателя «таймер pause»: при включении таймер
+        // бездействия останавливается и фон проигрывателя перекрашивается
+        // в RGB(255, 217, 230). При выключении таймер сбрасывается на
+        // полные 1800000 мс (startInactivityTimer сам делает cancel+post).
+        b.switchTimerPause.setOnCheckedChangeListener { _, c ->
+            p.edit().putBoolean("timer_paused", c).apply()
+            a?.applyTimerPauseSettings()
+        }
+
+        b.switchCyclePause.isChecked = p.getBoolean("cycle_pause_enabled", false)
+        val initInterval = p.getInt("cycle_pause_interval_min", 2).coerceAtLeast(1)
+        val initDuration = p.getInt("cycle_pause_duration_min", 4).coerceAtLeast(1)
+        b.editCyclePauseInterval.setText(initInterval.toString())
+        b.editCyclePauseDuration.setText(initDuration.toString())
+        updateCyclePauseSettingsVisibility(b.switchCyclePause.isChecked)
+
+        b.switchCyclePause.setOnCheckedChangeListener { _, c ->
+            p.edit().putBoolean("cycle_pause_enabled", c).apply()
+            updateCyclePauseSettingsVisibility(c)
+            a?.applyCyclePauseSettings()
+        }
+
+        val applyCyclePause = {
+            val i = b.editCyclePauseInterval.text?.toString()?.trim()?.toIntOrNull()
+            val d = b.editCyclePauseDuration.text?.toString()?.trim()?.toIntOrNull()
+            if (i != null && i > 0) {
+                p.edit().putInt("cycle_pause_interval_min", i).apply()
+                b.editCyclePauseInterval.setText(i.toString())
+                b.editCyclePauseInterval.setSelection(b.editCyclePauseInterval.text?.length ?: 0)
+            }
+            if (d != null && d > 0) {
+                p.edit().putInt("cycle_pause_duration_min", d).apply()
+                b.editCyclePauseDuration.setText(d.toString())
+                b.editCyclePauseDuration.setSelection(b.editCyclePauseDuration.text?.length ?: 0)
+            }
+            a?.applyCyclePauseSettings()
+        }
+
+        b.editCyclePauseInterval.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
+                applyCyclePause()
+                true
+            } else {
+                false
+            }
+        }
+        b.editCyclePauseInterval.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) applyCyclePause()
+        }
+        b.editCyclePauseDuration.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
+                applyCyclePause()
+                true
+            } else {
+                false
+            }
+        }
+        b.editCyclePauseDuration.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) applyCyclePause()
+        }
+
+        // Обработка переключения виджета
+        b.switchFloatingWidget.setOnCheckedChangeListener { _, isChecked ->
+            updateFloatingWidgetSettingsVisibility(isChecked)
+            if (isChecked) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(requireContext())) {
+                    // Запрашиваем разрешение
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${requireContext().packageName}")
+                    )
+                    overlayPermissionLauncher.launch(intent)
+                    // Сбрасываем, пока не получим разрешение
+                    b.switchFloatingWidget.isChecked = false
+                } else {
+                    toggleWidgetService(true)
+                }
+            } else {
+                toggleWidgetService(false)
+            }
+        }
+        
+        // НОВОЕ: Обработка клика по кнопке восстановления
+        b.btnRestoreDb.setOnClickListener {
+            restoreDbLauncher.launch(arrayOf("application/x-sqlite3", "application/octet-stream", "*/*"))
+        }
+        
+        // НОВОЕ: Обработка клика по кнопке сохранения
+        b.btnBackupDb.setOnClickListener {
+            backupDbLauncher.launch(null)
+        }
+        
+        // НОВОЕ: Удаление intervals для текущего аудио
+        b.tvClearIntervals.setOnClickListener {
+            clearCurrentIntervals()
+        }
+        
+        b.btnPointDelete.setOnClickListener {
+            val mainActivity = activity as? MainActivity
+            val currentName = mainActivity?.getCurrentVideoNamePublic()
+            if (currentName != null) {
+                val fragment = PointDeleteFragment.newInstance(currentName)
+                fragment.setOnIntervalDeletedListener(object : PointDeleteFragment.OnIntervalDeletedListener {
+                    override fun onIntervalDeleted() {
+                        mainActivity.reloadSkipIntervalsForCurrentVideo()
+                        mainActivity.refreshPlaylistIntervalMetadata()
+                    }
+                    override fun onIntervalSeek(timeMs: Long) {
+                        mainActivity.seekToAndPlay(timeMs)
+                    }
+                })
+                fragment.show(requireActivity().supportFragmentManager, "PointDeleteFragment")
+            } else {
+                Toast.makeText(requireContext(), "Нет текущего аудио", Toast.LENGTH_SHORT).show()
+            }
+        }
+        
+        b.btnDeleteDbVideo.setOnClickListener {
+            openDeleteDialog()
+        }
+
+        // НОВОЕ: Кнопка "stop" — отменяет последнее нажатие skip/громкости (точечно
+        // вырезает его из слитых интервалов).
+        b.btnStop.setOnClickListener {
+            val mainActivity = activity as? MainActivity
+            mainActivity?.undoLastPress()
+            Toast.makeText(requireContext(), "Последнее нажатие отменено", Toast.LENGTH_SHORT).show()
+        }
+    }
+    
+    private fun setupBrightnessControls(p: android.content.SharedPreferences, a: MainActivity?) {
+        val enabled = p.getBoolean("brightness_control_enabled", false)
+        val level = p.getInt("brightness_level", 50).coerceIn(0, 100)
+
+        b.switchBrightnessControl.isChecked = enabled
+        b.seekBrightness.progress = level
+        b.editBrightnessLevel.setText(level.toString())
+        updateBrightnessSliderVisibility(enabled)
+
+        b.switchBrightnessControl.setOnCheckedChangeListener { _, isChecked ->
+            p.edit().putBoolean("brightness_control_enabled", isChecked).apply()
+            updateBrightnessSliderVisibility(isChecked)
+            if (isChecked) {
+                applyBrightnessLevel(p, a, p.getInt("brightness_level", 50))
+            } else {
+                a?.applyBrightnessFromSettings()
+            }
+        }
+
+        b.seekBrightness.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) applyBrightnessLevel(p, a, progress)
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        b.editBrightnessLevel.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
+                applyBrightnessFromInput(p, a)
+                true
+            } else {
+                false
+            }
+        }
+
+        b.editBrightnessLevel.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) applyBrightnessFromInput(p, a)
+        }
+    }
+
+    private fun updateBrightnessSliderVisibility(enabled: Boolean) {
+        b.layoutBrightnessSlider.visibility = if (enabled) View.VISIBLE else View.GONE
+        b.editBrightnessLevel.isEnabled = enabled
+        b.seekBrightness.isEnabled = enabled
+    }
+
+    private fun updateCyclePauseSettingsVisibility(visible: Boolean) {
+        b.layoutCyclePauseSettings.visibility = if (visible) View.VISIBLE else View.GONE
+        b.editCyclePauseInterval.isEnabled = visible
+        b.editCyclePauseDuration.isEnabled = visible
+    }
+
+    private fun setupFloatingWidgetControls(p: android.content.SharedPreferences) {
+        val widgetOn = b.switchFloatingWidget.isChecked
+        val alpha = p.getInt("widget_alpha", 100).coerceIn(0, 100)
+        val widthDp = (p.getInt("widget_width_dp", 100) - 60).coerceIn(0, 340)
+        val heightDp = (p.getInt("widget_height_dp", 60) - 30).coerceIn(0, 270)
+
+        b.editWidgetVisibility.setText(alpha.toString())
+        b.editWidgetVisibility.setSelection(b.editWidgetVisibility.text?.length ?: 0)
+        b.seekWidgetWidth.progress = widthDp
+        b.seekWidgetHeight.progress = heightDp
+        updateFloatingWidgetSettingsVisibility(widgetOn)
+
+        val listener = object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val w = 60 + b.seekWidgetWidth.progress
+                val h = 30 + b.seekWidgetHeight.progress
+                p.edit()
+                    .putInt("widget_width_dp", w)
+                    .putInt("widget_height_dp", h)
+                    .apply()
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                FloatingWidgetService.requestApplySettings(requireContext())
+            }
+        }
+        b.seekWidgetWidth.setOnSeekBarChangeListener(listener)
+        b.seekWidgetHeight.setOnSeekBarChangeListener(listener)
+
+        b.editWidgetVisibility.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
+                applyWidgetVisibilityFromInput(p)
+                true
+            } else {
+                false
+            }
+        }
+        b.editWidgetVisibility.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) applyWidgetVisibilityFromInput(p)
+        }
+    }
+
+    private fun updateFloatingWidgetSettingsVisibility(visible: Boolean) {
+        b.layoutFloatingWidgetSettings.visibility = if (visible) View.VISIBLE else View.GONE
+        b.editWidgetVisibility.isEnabled = visible
+        b.seekWidgetWidth.isEnabled = visible
+        b.seekWidgetHeight.isEnabled = visible
+    }
+
+    private fun applyWidgetVisibilityFromInput(p: android.content.SharedPreferences) {
+        val text = b.editWidgetVisibility.text?.toString()?.trim() ?: return
+        if (text.isEmpty()) return
+        val alpha = text.toIntOrNull() ?: return
+        val clamped = alpha.coerceIn(0, 100)
+        p.edit().putInt("widget_alpha", clamped).apply()
+        val newText = clamped.toString()
+        if (b.editWidgetVisibility.text?.toString() != newText) {
+            b.editWidgetVisibility.setText(newText)
+            b.editWidgetVisibility.setSelection(newText.length)
+        }
+        FloatingWidgetService.requestApplySettings(requireContext())
+    }
+
+    private fun setupSectionsControls(p: android.content.SharedPreferences) {
+        val durationSec = p.getInt("skip_duration_seconds", 7)
+        val startOffsetSec = p.getInt("skip_start_offset_seconds", 5)
+        b.editSkipDuration.setText(durationSec.toString())
+        b.editSkipStartOffset.setText(startOffsetSec.toString())
+
+        b.switchContinuousSkip.isChecked = p.getBoolean("continuous_skip_enabled", true)
+        b.switchContinuousSkip.setOnCheckedChangeListener { _, isChecked ->
+            p.edit().putBoolean("continuous_skip_enabled", isChecked).apply()
+        }
+
+        b.tvSectionsHeader.setOnClickListener {
+            val isVisible = b.layoutSections.visibility == View.VISIBLE
+            b.layoutSections.visibility = if (isVisible) View.GONE else View.VISIBLE
+        }
+
+        val applySections = {
+            val d = b.editSkipDuration.text?.toString()?.trim()?.toIntOrNull()
+            val o = b.editSkipStartOffset.text?.toString()?.trim()?.toIntOrNull()
+            if (d != null && d > 0) {
+                p.edit().putInt("skip_duration_seconds", d).apply()
+                b.editSkipDuration.setText(d.toString())
+                b.editSkipDuration.setSelection(b.editSkipDuration.text?.length ?: 0)
+            }
+            if (o != null && o >= 0) {
+                p.edit().putInt("skip_start_offset_seconds", o).apply()
+                b.editSkipStartOffset.setText(o.toString())
+                b.editSkipStartOffset.setSelection(b.editSkipStartOffset.text?.length ?: 0)
+            }
+        }
+
+        b.editSkipDuration.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
+                applySections()
+                true
+            } else {
+                false
+            }
+        }
+        b.editSkipDuration.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) applySections()
+        }
+        b.editSkipStartOffset.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
+                applySections()
+                true
+            } else {
+                false
+            }
+        }
+        b.editSkipStartOffset.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) applySections()
+        }
+    }
+
+    private fun applyBrightnessFromInput(p: android.content.SharedPreferences, a: MainActivity?) {
+        if (!p.getBoolean("brightness_control_enabled", false)) return
+        val text = b.editBrightnessLevel.text?.toString()?.trim() ?: return
+        if (text.isEmpty()) return
+        val level = text.toIntOrNull() ?: return
+        applyBrightnessLevel(p, a, level)
+    }
+
+    private fun applyBrightnessLevel(p: android.content.SharedPreferences, a: MainActivity?, level: Int) {
+        val clamped = level.coerceIn(0, 100)
+        p.edit().putInt("brightness_level", clamped).apply()
+        if (b.seekBrightness.progress != clamped) {
+            b.seekBrightness.progress = clamped
+        }
+        val text = clamped.toString()
+        if (b.editBrightnessLevel.text?.toString() != text) {
+            b.editBrightnessLevel.setText(text)
+            b.editBrightnessLevel.setSelection(text.length)
+        }
+        a?.applyBrightnessFromSettings()
+    }
+
+    private fun openDeleteDialog() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val dbHelper = DatabaseHelper(requireContext())
+            val videos = dbHelper.getAllUniqueVideoNames()
+            
+            withContext(Dispatchers.Main) {
+                if (!isAdded) return@withContext
+                
+                if (videos.isEmpty()) {
+                    Toast.makeText(requireContext(), "База данных пуста", Toast.LENGTH_SHORT).show()
+                } else {
+                    showSelectionDialog(videos, dbHelper)
+                }
+            }
+        }
+    }
+    
+    private fun showSelectionDialog(videos: List<String>, dbHelper: DatabaseHelper) {
+        val context = context ?: return
+        
+        android.app.AlertDialog.Builder(context)
+            .setTitle("Выберите аудио/видео")
+            .setItems(videos.toTypedArray()) { dialog, which ->
+                val selectedName = videos[which]
+                showConfirmDeleteDialog(selectedName, dbHelper)
+                dialog.dismiss()
+            }
+            .setNegativeButton("Отмена", null)
+            .create()
+            .show()
+    }
+    
+    private fun showConfirmDeleteDialog(videoName: String, dbHelper: DatabaseHelper) {
+        val context = context ?: return
+        
+        android.app.AlertDialog.Builder(context)
+            .setMessage("произвести удаление ?\n\n$videoName")
+            .setPositiveButton("произвести удаление") { _, _ ->
+                performDeletion(videoName, dbHelper)
+            }
+            .setNegativeButton("Нет", null)
+            .setCancelable(true)
+            .show()
+    }
+    
+    private fun performDeletion(videoName: String, dbHelper: DatabaseHelper) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val rowsAffected = dbHelper.deleteIntervalsByName(videoName)
+            
+            withContext(Dispatchers.Main) {
+                if (!isAdded) return@withContext
+                
+                if (rowsAffected > 0) {
+                    Toast.makeText(requireContext(), "произвести удаление $videoName", Toast.LENGTH_LONG).show()
+                    
+                    val mainActivity = activity as? MainActivity
+                    if (mainActivity?.getCurrentVideoNamePublic() == videoName) {
+                        mainActivity.reloadSkipIntervalsForCurrentVideo()
+                    }
+                    mainActivity?.refreshPlaylistIntervalMetadata()
+                } else {
+                    Toast.makeText(requireContext(), "Ошибка удаления или запись не найдена", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+    
+    private fun clearCurrentIntervals() {
+        val mainActivity = activity as? MainActivity
+        mainActivity?.clearCurrentVideoIntervals()
+        Toast.makeText(requireContext(), "Intervals удалены", Toast.LENGTH_SHORT).show()
+        dismiss()
+    }
+    
+    private fun performBackup(treeUri: Uri) {
+        lifecycleScope.launch {
+            Toast.makeText(requireContext(), "Сохранение...", Toast.LENGTH_SHORT).show()
+            
+            val success = BackupUtils.backupDatabase(requireContext(), treeUri)
+            
+            if (success) {
+                Toast.makeText(requireContext(), "База данных сохранена", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(requireContext(), "Ошибка сохранения", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    
+    private fun performRestore(uri: Uri) {
+        lifecycleScope.launch {
+            Toast.makeText(requireContext(), "Восстановление...", Toast.LENGTH_SHORT).show()
+            
+            val success = BackupUtils.restoreDatabase(requireContext(), uri)
+            
+            if (success) {
+                Toast.makeText(requireContext(), "Успешно! Перезапуск...", Toast.LENGTH_LONG).show()
+                val intent = requireContext().packageManager
+                    .getLaunchIntentForPackage(requireContext().packageName)
+                intent?.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                startActivity(intent)
+                Runtime.getRuntime().exit(0)
+            } else {
+                Toast.makeText(requireContext(), "Ошибка восстановления", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    
+    private fun isWidgetServiceRunning(): Boolean {
+        // Простая проверка через SharedPreferences или статический флаг, 
+        // здесь для надежности сохраняем состояние в prefs
+        val p = requireActivity().getSharedPreferences("player_settings", Context.MODE_PRIVATE)
+        return p.getBoolean("widget_active", false)
+    }
+
+    private fun toggleWidgetService(enable: Boolean) {
+        val context = requireContext()
+        val intent = Intent(context, FloatingWidgetService::class.java)
+        val p = context.getSharedPreferences("player_settings", Context.MODE_PRIVATE)
+        
+        if (enable) {
+            context.startService(intent)
+            p.edit().putBoolean("widget_active", true).apply()
+        } else {
+            context.stopService(intent)
+            p.edit().putBoolean("widget_active", false).apply()
+        }
+    }
+
+    override fun onDestroyView() { 
+        super.onDestroyView()
+        _b = null 
+    }
+    
+    override fun onStart() {
+        super.onStart()
+        val dialog = dialog as? BottomSheetDialog
+        val bottomSheet = dialog?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+        bottomSheet?.let {
+            val behavior = BottomSheetBehavior.from(it)
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            behavior.skipCollapsed = true
+            behavior.peekHeight = resources.displayMetrics.heightPixels * 3 / 4
+        }
+    }
+}
+
+// FILE: app/src/main/java/com/example/exoplayer/MainActivity.kt
+package com.example.exoplayer
+
+import android.graphics.Color
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.*
+import android.media.AudioManager
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.*
+import android.provider.DocumentsContract
+import android.provider.Settings
+import android.view.*
+import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.GestureDetectorCompat
+import androidx.documentfile.provider.DocumentFile
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.exoplayer.databinding.ActivityMainBinding
+import java.io.File
+import kotlin.math.min
+import kotlin.math.abs
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.*
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityMainBinding
+    private var playbackService: PlaybackService? = null
+    private var isBound = false
+    private var isFirstBind = true
+    private lateinit var dbHelper: DatabaseHelper
+    private lateinit var prefs: SharedPreferences
+    private lateinit var gestureDetector: GestureDetectorCompat
+    private var currentVideoName: String? = null
+    private var skipIntervals = listOf<SkipInterval>()
+    private val positionHandler = Handler(Looper.getMainLooper())
+    private var isSkipping = false
+    private val hideControlsHandler = Handler(Looper.getMainLooper())
+    private val deleteHandler = Handler(Looper.getMainLooper())
+    private val hidePlaylistHandler = Handler(Looper.getMainLooper())
+    private var hidePlaylistRunnable: Runnable? = null
+    private lateinit var requestPermissionsLauncher: ActivityResultLauncher<Array<String>>
+    private var isRestoringPlayback = false
+    private var lastPlayedUri: String? = null
+    
+    private var hasEnforcedInitialSkip = false
+    private var gestureStartX = 0f
+    private var gestureStartY = 0f
+    private var isGestureMoving = false
+    private var playerListener: Player.Listener? = null
+    private val favoritesHandler = Handler(Looper.getMainLooper())
+    private var favoritesRunnable: Runnable? = null
+    private val swipeThreshold = 100 
+    private val swipeVelocityThreshold = 100 
+    private var lastSaveTime = 0L
+    private var recentlySaved = false
+    private var directoryLoadJob: Job? = null
+    private val inactivityHandler = Handler(Looper.getMainLooper())
+    private var inactivityRunnable: Runnable? = null
+    private var isRepeatingCurrentItem = false
+
+    private val cyclePauseHandler = Handler(Looper.getMainLooper())
+    private var cyclePauseRunnable: Runnable? = null
+    private var isCyclePausePlayPhase = true
+    
+    private fun saveCurrentPosition(force: Boolean = false) {
+        val player = playbackService?.player ?: return
+        if (player.playbackState == Player.STATE_IDLE || player.duration == C.TIME_UNSET) return
+
+        val currentMediaId = player.currentMediaItem?.mediaId ?: return
+        val duration = player.duration
+        val position = player.currentPosition
+        
+        if (player.playbackState == Player.STATE_ENDED) {
+            prefs.edit().remove("position_$currentMediaId").apply()
+            return
+        }
+
+        if (duration > 720000) {
+            if (position > 5000 && position < duration - 5000) {
+                prefs.edit().putLong("position_$currentMediaId", position).apply()
+            }
+        }
+        
+        if (duration > 720000) {
+            prefs.edit().putLong("last_position", position).apply()
+        }
+    }
+
+    fun saveVolumeForCurrentTrack(volume: Int) {
+        val mediaId = playbackService?.player?.currentMediaItem?.mediaId ?: return
+        prefs.edit().putInt("volume_$mediaId", volume).apply()
+    }
+
+    private fun applySavedVolumeForMedia(mediaId: String) {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val key = "volume_$mediaId"
+        val volume = if (prefs.contains(key)) {
+            prefs.getInt(key, am.getStreamVolume(AudioManager.STREAM_MUSIC))
+        } else {
+            am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        }
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
+        binding.customControls.syncVolumeSlider(volume)
+    }
+    
+    private val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            val binder = service as PlaybackService.LocalBinder
+            playbackService = binder.getService()
+            isBound = true
+            binding.playerView.player = playbackService?.player
+            binding.customControls.setPlayer(playbackService!!.player)
+            
+            if (isFirstBind) {
+                setupPlayerListener()
+                initializeDatabaseAndLoadLastMedia()
+                isFirstBind = false
+            }
+            checkAndStartWidget()
+        }
+        override fun onServiceDisconnected(name: ComponentName?) { isBound = false }
+    }
+    
+    private val openDirectoryLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        uri?.let { treeUri ->
+            try {
+                val takeFlags: Int = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                contentResolver.takePersistableUriPermission(treeUri, takeFlags)
+                prefs.edit().putString("last_folder_uri", treeUri.toString()).apply()
+                saveDirectoryPermission(treeUri)
+                populatePlaylistFromDirectory(treeUri)
+            } catch (e: SecurityException) {
+                // Handle error
+            }
+        }
+    }
+    
+   override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    binding = ActivityMainBinding.inflate(layoutInflater)
+    setContentView(binding.root)
+    binding.playerView.setShutterBackgroundColor(Color.rgb(224, 224, 224))
+    prefs = getSharedPreferences("player_settings", Context.MODE_PRIVATE)
+    applyBrightnessFromSettings()
+
+    // Применяем «таймер pause» сразу при старте: если в prefs включён,
+    // фон станет розовым и таймер бездействия не запустится; иначе —
+    // дефолтный серый и таймер сбрасывается на 1800000 мс.
+    applyTimerPauseSettings()
+
+    applyCyclePauseSettings()
+
+    lastPlayedUri = prefs.getString("last_uri", null)
+
+    requestPermissionsLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
+        if (permissions.entries.all { it.value }) {
+            initializeDatabaseAndLoadLastMedia()
+        } else {
+            Toast.makeText(this, "Permissions denied", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    checkPermissionsAndInit()
+    setupUI()
+    bindToPlaybackService()
+    setupPlayerViewLayoutTracking()
+
+    // Запрос разрешения на наложение при первом старте, если виджет был включен ранее или требуется по умолчанию
+    // Но по заданию: "запросит все необходимые разрешения for виджета" при старте
+    checkOverlayPermission()
+
+    gestureDetector = GestureDetectorCompat(this, object : GestureDetector.OnGestureListener {
+        override fun onDown(e: MotionEvent): Boolean {
+            gestureStartX = e.x
+            gestureStartY = e.y
+            isGestureMoving = false
+
+            favoritesRunnable?.let { favoritesHandler.removeCallbacks(it) }
+            favoritesRunnable = Runnable {
+                addCurrentItemToFavorites()
+                window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            }
+            favoritesHandler.postDelayed(favoritesRunnable!!, 2400)
+
+            return true
+        }
+
+        override fun onShowPress(e: MotionEvent) {}
+
+        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            favoritesRunnable?.let { favoritesHandler.removeCallbacks(it) }
+            if (!isGestureMoving) {
+                playbackService?.player?.let {
+                    if (it.isPlaying) it.pause() else it.play()
+                }
+            }
+            return true
+        }
+
+        override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+            favoritesRunnable?.let { favoritesHandler.removeCallbacks(it) }
+            val deltaX = kotlin.math.abs((e2.x - gestureStartX))
+            val deltaY = kotlin.math.abs((e2.y - gestureStartY))
+
+            if (deltaX > 50 || deltaY > 50) {
+                isGestureMoving = true
+            }
+            return true
+        }
+
+        override fun onLongPress(e: MotionEvent) {}
+
+        override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+            favoritesRunnable?.let { favoritesHandler.removeCallbacks(it) }
+            if (e1 == null || e2 == null) return false
+
+            val diffX = e2.x - e1.x
+            val diffY = e2.y - e1.y
+
+            if (kotlin.math.abs(diffX) > kotlin.math.abs(diffY)) {
+                if (kotlin.math.abs(diffX) > swipeThreshold && kotlin.math.abs(velocityX) > swipeVelocityThreshold) {
+                    isGestureMoving = true
+                    playbackService?.player?.let { player ->
+                        if (player.mediaItemCount > 1) {
+                            if (diffX > 0) {
+                                val prevIndex = if (player.currentMediaItemIndex > 0)
+                                    player.currentMediaItemIndex - 1
+                                else
+                                    player.mediaItemCount - 1
+                                player.seekToDefaultPosition(prevIndex)
+                            } else {
+                                player.seekToNextMediaItem()
+                            }
+                        }
+                    }
+                    return true
+                }
+            }
+            else {
+                if (kotlin.math.abs(diffY) > swipeThreshold && kotlin.math.abs(velocityY) > swipeVelocityThreshold) {
+                    isGestureMoving = true
+                    playbackService?.player?.let { player ->
+                        if (player.mediaItemCount > 1) {
+                            if (diffY > 0) {
+                                player.seekToNextMediaItem()
+                            } else {
+                                val prevIndex = if (player.currentMediaItemIndex > 0)
+                                    player.currentMediaItemIndex - 1
+                                else
+                                    player.mediaItemCount - 1
+                                player.seekToDefaultPosition(prevIndex)
+                            }
+                        }
+                    }
+                    return true
+                }
+            }
+            return false
+        }
+    })
+}
+    
+    private fun checkOverlayPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (!Settings.canDrawOverlays(this)) {
+                // Если разрешения нет, и мы хотим его запросить при старте согласно задани
+                // Можно показать диалог с объяснением или сразу отправить в настройки
+                // Здесь отправляем сразу
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+                // Используем launcher, который не блокирует onCreate
+                // Но так как мы в onCreate, просто запустим activity, user сам решит
+                // Чтобы не блокировать UI назойливо, можно проверить флаг "уже запрашивали"
+                // Для простоты реализации запроса при старте:
+                startActivity(intent)
+            }
+        }
+    }
+
+    private fun checkAndStartWidget() {
+        if (prefs.getBoolean("widget_active", false)) {
+             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+                 startService(Intent(this, FloatingWidgetService::class.java))
+             }
+        }
+    }
+
+    fun openDirectoryPicker() {
+        openDirectoryLauncher.launch(null)
+    }
+
+    private fun addCurrentItemToFavorites() {
+        playbackService?.player?.currentMediaItem?.mediaId?.let { uriString ->
+            val favoritesJson = prefs.getString("favorites_uris_list", "[]")
+            val favoritesList = favoritesJson?.let { parseJsonArray(it) }?.toMutableList() ?: mutableListOf()
+            
+            if (!favoritesList.contains(uriString)) {
+                favoritesList.add(uriString)
+                prefs.edit().putString("favorites_uris_list", toJsonArray(favoritesList)).apply()
+            }
+        }
+    }
+
+    private fun showFavoritesDialog() {
+        val dialog = FavoritesDialog()
+        dialog.setOnFavoriteSelectedListener(object : FavoritesDialog.OnFavoriteSelectedListener {
+            override fun onFavoriteSelected(uri: Uri) {
+                playFavorite(uri)
+            }
+        })
+        dialog.show(supportFragmentManager, "FavoritesDialog")
+    }
+
+    private fun parseJsonArray(json: String): List<String> {
+        if (json == "[]") return emptyList()
+        return json.trim('[', ']')
+            .split(",")
+            .map { it.trim().trim('"') }
+            .filter { it.isNotEmpty() }
+    }
+
+    private fun toJsonArray(list: List<String>): String {
+        if (list.isEmpty()) return "[]"
+        return list.joinToString(",", "[", "]") { "\"$it\"" }
+    }
+
+    private fun playFavorite(uri: Uri) {
+        playbackService?.player?.let { player ->
+            var existingIndex = -1
+            for (i in 0 until player.mediaItemCount) {
+                if (player.getMediaItemAt(i).mediaId == uri.toString()) {
+                    existingIndex = i
+                    break
+                }
+            }
+            
+            val currentIndex = player.currentMediaItemIndex.coerceAtLeast(0)
+            
+            if (existingIndex >= 0) {
+                if (existingIndex == currentIndex) {
+                    player.play()
+                    return@let
+                }
+                
+                val targetIndex = if (currentIndex > 0) currentIndex - 1 else 0
+                
+                if (existingIndex != targetIndex) {
+                    player.moveMediaItem(existingIndex, targetIndex)
+                }
+                
+                val newPlaylist = mutableListOf<PlaylistItem>()
+                for (i in 0 until player.mediaItemCount) {
+                    val item = player.getMediaItemAt(i)
+                    newPlaylist.add(
+                        PlaylistItem(
+                            Uri.parse(item.mediaId),
+                            item.mediaMetadata.title?.toString() ?: "Unknown",
+                            item.mediaMetadata.title?.toString() ?: "Unknown"
+                        )
+                    )
+                }
+                (binding.playlistView.adapter as PlaylistAdapter).updatePlaylist(newPlaylist)
+
+                player.seekToDefaultPosition(targetIndex)
+                player.prepare()
+                player.play()
+            } else {
+                val fileName = try {
+                    DocumentFile.fromSingleUri(this, uri)?.name ?: uri.lastPathSegment ?: "Unknown"
+                } catch (e: Exception) {
+                    uri.lastPathSegment ?: "Unknown"
+                }
+                
+                val newMediaItem = MediaItem.Builder()
+                    .setUri(uri)
+                    .setMediaId(uri.toString())
+                    .setMediaMetadata(MediaMetadata.Builder().setTitle(fileName).build())
+                    .build()
+                
+                val targetIndex = if (currentIndex > 0) currentIndex - 1 else 0
+                player.addMediaItem(targetIndex, newMediaItem)
+                
+                val newPlaylist = mutableListOf<PlaylistItem>()
+                for (i in 0 until player.mediaItemCount) {
+                    val item = player.getMediaItemAt(i)
+                    newPlaylist.add(
+                        PlaylistItem(
+                            Uri.parse(item.mediaId),
+                            item.mediaMetadata.title?.toString() ?: "Unknown",
+                            item.mediaMetadata.title?.toString() ?: "Unknown"
+                        )
+                    )
+                }
+                (binding.playlistView.adapter as PlaylistAdapter).updatePlaylist(newPlaylist)
+                
+                player.seekToDefaultPosition(targetIndex)
+                player.prepare()
+                player.play()
+            }
+        }
+    }
+
+    private fun saveDirectoryPermission(uri: Uri) {
+        val savedUris = prefs.getStringSet("saved_directory_uris", mutableSetOf()) ?: mutableSetOf()
+        val updatedUris = savedUris.toMutableSet()
+        updatedUris.add(uri.toString())
+        prefs.edit().putStringSet("saved_directory_uris", updatedUris).apply()
+    }
+
+    private fun showSavedDirectoriesDialog() {
+        val dialog = SavedDirectoriesDialog()
+        dialog.setOnDirectorySelectedListener(object : SavedDirectoriesDialog.OnDirectorySelectedListener {
+            override fun onDirectorySelected(uri: Uri) {
+                populatePlaylistFromDirectory(uri)
+            }
+            
+            override fun onNewDirectoryRequested() {
+                openDirectoryPicker()
+            }
+        })
+        dialog.show(supportFragmentManager, "SavedDirectoriesDialog")
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupUI() {
+        binding.savedDirectoriesButton.setOnClickListener {
+            showSavedDirectoriesDialog()
+        }
+
+        binding.favoritesButton.setOnClickListener { showFavoritesDialog() }
+        
+        binding.togglePlaylistButton.setOnClickListener {
+            val currentVisibility = binding.playlistView.visibility
+            binding.playlistView.visibility = if (currentVisibility == View.VISIBLE) View.GONE else View.VISIBLE
+            
+            if (binding.playlistView.visibility == View.VISIBLE) {
+                startHidePlaylistTimer()
+            } else {
+                cancelHidePlaylistTimer()
+            }
+        }
+        
+        binding.skipButton.setOnClickListener { saveSkipEventOnly() }
+        binding.settingsButton.setOnClickListener { SettingsFragment().show(supportFragmentManager, "SettingsFragment") }
+        binding.repeatButton.setOnClickListener {
+            playbackService?.player?.let {
+                it.repeatMode = if (it.repeatMode == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
+                if (it.repeatMode == Player.REPEAT_MODE_ONE) {
+                    binding.repeatButton.setColorFilter(Color.rgb(127, 127, 127))
+                    binding.repeatButton.alpha = 1.0f
+                } else {
+                    binding.repeatButton.clearColorFilter()
+                    binding.repeatButton.alpha = 0.5f
+                }
+            }
+        }
+        binding.playlistView.layoutManager = LinearLayoutManager(this)
+        binding.playlistView.adapter = PlaylistAdapter(emptyList()) { index ->
+            playbackService?.player?.seekToDefaultPosition(index)
+        }
+
+        binding.deleteButton.setOnTouchListener { _, event ->
+            when(event.action) {
+                MotionEvent.ACTION_DOWN -> { deleteHandler.postDelayed({ performDelete() }, 1200); true }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { deleteHandler.removeCallbacksAndMessages(null); true }
+                else -> false
+            }
+        }
+        updateUiFromSettings()
+    }
+    
+
+    private fun performDelete() {
+        playbackService?.player?.let { player ->
+            if (player.mediaItemCount == 0 || player.currentMediaItem == null) return@let
+
+            val currentIndex = player.currentMediaItemIndex
+            val currentUri = Uri.parse(player.currentMediaItem!!.mediaId)
+
+            // 1. Убираем из плеера текущий элемент
+            player.removeMediaItem(currentIndex)
+
+            // 2. Если есть что воспроизводить дальше — переходим и запускаем
+            if (player.mediaItemCount > 0) {
+                val nextIndex = if (currentIndex < player.mediaItemCount) currentIndex else 0
+                player.seekToDefaultPosition(nextIndex)
+                player.prepare()
+                player.play()
+            }
+
+            // 3. Обновляем адаптер RecyclerView на основе текущего состояния плеера
+            val newPlaylist = mutableListOf<PlaylistItem>()
+            for (i in 0 until player.mediaItemCount) {
+                val item = player.getMediaItemAt(i)
+                newPlaylist.add(
+                    PlaylistItem(
+                        Uri.parse(item.mediaId),
+                        item.mediaMetadata.title?.toString() ?: "Unknown",
+                        item.mediaMetadata.title?.toString() ?: "Unknown"
+                    )
+                )
+            }
+            (binding.playlistView.adapter as PlaylistAdapter).updatePlaylist(newPlaylist)
+
+            // 4. Удаляем файл с устройства
+            try {
+                if (DocumentsContract.isDocumentUri(this, currentUri)) {
+                    DocumentsContract.deleteDocument(contentResolver, currentUri)
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
+    private fun populatePlaylistFromDirectory(treeUri: Uri) {
+        directoryLoadJob?.cancel()
+
+        directoryLoadJob = lifecycleScope.launch(Dispatchers.IO) {
+            val mediaItems = mutableListOf<MediaItem>()
+            val playlistItems = mutableListOf<PlaylistItem>()
+
+            try {
+                val docId = DocumentsContract.getTreeDocumentId(treeUri)
+                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+
+                val projection = arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE
+                )
+
+                val contentResolver = applicationContext.contentResolver
+                val cursor = contentResolver.query(
+                    childrenUri,
+                    projection,
+                    null,
+                    null,
+                    null
+                )
+
+                val rawFiles = mutableListOf<Pair<String, Uri>>()
+
+                cursor?.use { c ->
+                    val idCol = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeCol = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+
+                    while (c.moveToNext()) {
+                        val mimeType = c.getString(mimeCol)
+                        if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) continue
+
+                        val name = c.getString(nameCol) ?: continue
+                        val documentId = c.getString(idCol)
+                        val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
+
+                        val nameLower = name.lowercase()
+                        if (nameLower.endsWith(".mp4") || nameLower.endsWith(".mkv") ||
+                            nameLower.endsWith(".mp3") || nameLower.endsWith(".wav") ||
+                            nameLower.endsWith(".aac") || nameLower.endsWith(".flac") ||
+                            nameLower.endsWith(".m4a")) {
+                            
+                            rawFiles.add(name to fileUri)
+                        }
+                    }
+                }
+
+                if (rawFiles.isEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(this@MainActivity, "Файлы не найдены", Toast.LENGTH_SHORT).show()
+                    }
+                    return@launch
+                }
+
+                val sortedFiles = rawFiles.sortedBy { it.first.lowercase() }
+                
+                val directoryPrefix = try {
+                    DocumentFile.fromTreeUri(this@MainActivity, treeUri)?.name ?: "Unknown Folder"
+                } catch (e: Exception) { "Unknown Folder" }
+
+                withContext(Dispatchers.Main) {
+                    prefs.edit().putString("last_folder_uri", treeUri.toString()).apply()
+                }
+
+                for ((name, uri) in sortedFiles) {
+                    val displayName = "$directoryPrefix | $name"
+                    
+                    val mediaItem = MediaItem.Builder()
+                        .setUri(uri)
+                        .setMediaId(uri.toString())
+                        .setMediaMetadata(MediaMetadata.Builder().setTitle(displayName).build())
+                        .build()
+                    
+                    mediaItems.add(mediaItem)
+                    playlistItems.add(PlaylistItem(uri, name, displayName))
+                }
+
+                if (mediaItems.isNotEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        playbackService?.player?.let { player ->
+                            var startIndex = 0
+                            var startPosition = 0L
+
+                            val lastUriForFolder = prefs.getString("last_uri_for_folder_${treeUri.toString()}", null)
+                            
+                            if (lastUriForFolder != null) {
+                                val foundIndex = mediaItems.indexOfFirst { it.mediaId == lastUriForFolder }
+                                if (foundIndex != -1) {
+                                    startIndex = foundIndex
+                                    val specificPos = prefs.getLong("position_$lastUriForFolder", C.TIME_UNSET)
+                                    if (specificPos != C.TIME_UNSET) {
+                                        startPosition = specificPos
+                                    } else if (isRestoringPlayback) {
+                                        startPosition = prefs.getLong("last_position", 0L)
+                                    }
+                                }
+                            } else if (isRestoringPlayback && lastPlayedUri != null) {
+                                val foundIndex = mediaItems.indexOfFirst { it.mediaId == lastPlayedUri }
+                                if (foundIndex != -1) {
+                                    startIndex = foundIndex
+                                    startPosition = prefs.getLong("last_position", 0L)
+                                }
+                            }
+
+                            player.setMediaItems(mediaItems, startIndex, startPosition)
+                            player.playWhenReady = true
+
+                            if (isRestoringPlayback) {
+                                player.addListener(object : Player.Listener {
+                                    override fun onPlaybackStateChanged(state: Int) {
+                                        if (state == Player.STATE_READY) {
+                                            player.play()
+                                            player.removeListener(this)
+                                        }
+                                    }
+                                })
+                            }
+                            
+                            player.prepare()
+                            isRestoringPlayback = false
+
+                            (binding.playlistView.adapter as PlaylistAdapter).updatePlaylist(playlistItems)
+                        }
+                    }
+                }
+
+            } catch (e: SecurityException) {
+                withContext(Dispatchers.Main) {
+                    val savedUris = prefs.getStringSet("saved_directory_uris", mutableSetOf()) ?: mutableSetOf()
+                    val updatedUris = savedUris.toMutableSet()
+                    updatedUris.remove(treeUri.toString())
+                    prefs.edit()
+                        .putStringSet("saved_directory_uris", updatedUris)
+                        .remove("last_folder_uri")
+                        .apply()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+    
+
+    private fun enforceStartPositionIfNeeded() {
+        playbackService?.player?.let { player ->
+            val startFromMs = 14 * 1000L
+
+            if (hasEnforcedInitialSkip) return@let
+            
+            val mediaId = player.currentMediaItem?.mediaId ?: return@let
+            val savedPos = prefs.getLong("position_${mediaId}", -1L)
+            if (savedPos > 1000 && player.duration > 720000) {
+                return@let
+            }
+
+            val conditionsMet =
+                player.isCurrentMediaItemSeekable &&
+                player.duration > startFromMs &&
+                player.currentPosition < startFromMs
+
+            if (conditionsMet) {
+                hasEnforcedInitialSkip = true
+                isSkipping = true
+                player.seekTo(startFromMs)
+                Handler(Looper.getMainLooper()).postDelayed({
+                    isSkipping = false
+                }, 500)
+            }
+        }
+    }
+
+
+    private fun setupPlayerListener() {
+        val player = playbackService?.player ?: return
+        playerListener?.let { player.removeListener(it) }
+
+        playerListener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) {
+                    positionHandler.removeCallbacks(positionCheckRunnable)
+                    positionHandler.post(positionCheckRunnable)
+                } else {
+                    positionHandler.removeCallbacks(positionCheckRunnable)
+                    saveCurrentPosition()
+                }
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val isRepeatTransition = reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+                isRepeatingCurrentItem = isRepeatTransition
+
+                if (!isRepeatTransition) {
+                    resetInitialSkipFlag()
+                    positionHandler.post { enforceStartPositionIfNeeded() }
+                } else {
+                    hasEnforcedInitialSkip = true
+                }
+
+                mediaItem?.let {
+                    currentVideoName = it.mediaMetadata.title.toString()
+                    
+                    val currentFolderUri = prefs.getString("last_folder_uri", null)
+                    if (currentFolderUri != null) {
+                        prefs.edit()
+                            .putString("last_uri", it.mediaId)
+                            .putString("last_uri_for_folder_$currentFolderUri", it.mediaId)
+                            .apply()
+                    } else {
+                        prefs.edit().putString("last_uri", it.mediaId).apply()
+                    }
+                    
+                    if (!isRepeatTransition) {
+                        val savedPos = prefs.getLong("position_${it.mediaId}", -1L)
+                        if (savedPos > 0) {
+                            player.seekTo(savedPos)
+                        }
+                        applySavedVolumeForMedia(it.mediaId)
+                    }
+                    
+                    (binding.playlistView.adapter as? PlaylistAdapter)?.setCurrentIndex(player.currentMediaItemIndex)
+                    
+                    if(::dbHelper.isInitialized) {
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            val intervals = dbHelper.getSkipIntervals(currentVideoName!!)
+                            val metadata = dbHelper.getVideoIntervalMetadata()
+                            withContext(Dispatchers.Main) {
+                                skipIntervals = intervals
+                                (binding.playlistView.adapter as? PlaylistAdapter)?.updateIntervalMetadata(metadata)
+                            }
+                        }
+                    }
+                }
+            }
+            
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int
+            ) {
+                resetInitialSkipFlag()
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    if (isRepeatingCurrentItem) {
+                        hasEnforcedInitialSkip = true
+                        isRepeatingCurrentItem = false
+                    } else {
+                        resetInitialSkipFlag()
+                        enforceStartPositionIfNeeded()
+                    }
+                } else if (playbackState == Player.STATE_ENDED) {
+                    player.currentMediaItem?.mediaId?.let { 
+                        prefs.edit().remove("position_$it").apply() 
+                    }
+                    if (player.repeatMode == Player.REPEAT_MODE_ONE) {
+                        isRepeatingCurrentItem = true
+                        player.seekTo(0)
+                        player.play()
+                    }
+                }
+            }
+        }
+        player.addListener(playerListener!!)
+    }
+
+    
+    fun resetInitialSkipFlag() {
+        hasEnforcedInitialSkip = false
+    }
+
+    private fun checkPermissionsAndInit() {
+        val permissionsToRequest = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissionsToRequest.add(Manifest.permission.READ_MEDIA_VIDEO)
+            permissionsToRequest.add(Manifest.permission.READ_MEDIA_AUDIO)
+            permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            permissionsToRequest.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            permissionsToRequest.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        val notGranted = permissionsToRequest.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        
+        if (notGranted.isNotEmpty()) { 
+            requestPermissionsLauncher.launch(notGranted.toTypedArray()) 
+        }
+    }
+    
+    private fun startInactivityTimer() {
+        if (prefs.getBoolean("timer_paused", false)) return
+        if (prefs.getBoolean("cycle_pause_enabled", false)) return
+        cancelInactivityTimer()
+        inactivityRunnable = Runnable {
+            playbackService?.player?.let { player ->
+                if (player.isPlaying) {
+                    player.pause()
+                }
+            }
+        }
+        inactivityHandler.postDelayed(inactivityRunnable!!, 1800000)
+    }
+
+    private fun cancelInactivityTimer() {
+        inactivityRunnable?.let { inactivityHandler.removeCallbacks(it) }
+        inactivityRunnable = null
+    }
+
+    // Дефолтные цвета фона: серый root + серый shutter.
+    private val defaultShutterColor = Color.rgb(224, 224, 224)
+    private val pinkColor by lazy { androidx.core.content.ContextCompat.getColor(this, R.color.pink_timer_paused) }
+    private val defaultRootColor by lazy { androidx.core.content.ContextCompat.getColor(this, R.color.light_gray) }
+
+    /**
+     * Применяет состояние настройки «таймер pause»:
+     *  - если switch включён (timer_paused = true): таймер бездействия
+     *    отменяется и больше не запускается (см. startInactivityTimer),
+     *    фон корневого FrameLayout и shutter проигрывателя
+     *    перекрашиваются в RGB(255, 217, 230) / #FFD9E6;
+     *  - если switch выключен (timer_paused = false): фон возвращается
+     *    к дефолтному серому и таймер бездействия сбрасывается на
+     *    полные 1800000 мс (startInactivityTimer сам делает
+     *    cancelInactivityTimer + postDelayed).
+     *
+     * Каждое ручное выключение «таймер pause» вызывает этот метод →
+     * startInactivityTimer → cancel + post заново, т.е. отсчёт
+     * 30 минут начинается с нуля. Это и есть «при каждом выключении
+     * таймер сбрасывается».
+     */
+    fun applyTimerPauseSettings() {
+        val paused = prefs.getBoolean("timer_paused", false)
+        if (paused) {
+            cancelInactivityTimer()
+            binding.root.setBackgroundColor(pinkColor)
+            binding.playerView.setShutterBackgroundColor(pinkColor)
+        } else {
+            binding.root.setBackgroundColor(defaultRootColor)
+            binding.playerView.setShutterBackgroundColor(defaultShutterColor)
+            startInactivityTimer() // <- сброс + новый 30-минутный отсчёт
+        }
+    }
+
+    fun applyCyclePauseSettings() {
+        cancelCyclePause()
+        if (!prefs.getBoolean("cycle_pause_enabled", false)) {
+            startInactivityTimer()
+            return
+        }
+        cancelInactivityTimer()
+        val intervalMin = prefs.getInt("cycle_pause_interval_min", 2).coerceAtLeast(1)
+        val durationMin = prefs.getInt("cycle_pause_duration_min", 4).coerceAtLeast(1)
+        isCyclePausePlayPhase = true
+        scheduleNextCyclePause(intervalMin, durationMin)
+    }
+
+    private fun scheduleNextCyclePause(intervalMin: Int, durationMin: Int) {
+        cancelCyclePause()
+        val delayMs = if (isCyclePausePlayPhase) {
+            intervalMin * 60_000L
+        } else {
+            durationMin * 60_000L
+        }
+        cyclePauseRunnable = Runnable {
+            val player = playbackService?.player
+            if (player != null) {
+                if (isCyclePausePlayPhase) {
+                    if (player.isPlaying) player.pause()
+                } else {
+                    if (!player.isPlaying && player.playbackState == Player.STATE_READY) {
+                        player.play()
+                    }
+                }
+            }
+            isCyclePausePlayPhase = !isCyclePausePlayPhase
+            scheduleNextCyclePause(intervalMin, durationMin)
+        }
+        cyclePauseHandler.postDelayed(cyclePauseRunnable!!, delayMs)
+    }
+
+    private fun cancelCyclePause() {
+        cyclePauseRunnable?.let { cyclePauseHandler.removeCallbacks(it) }
+        cyclePauseRunnable = null
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        startInactivityTimer()
+    }
+
+    private fun initializeDatabaseAndLoadLastMedia() {
+        try {
+            dbHelper = DatabaseHelper(this)
+            val lastFolderUriString = prefs.getString("last_folder_uri", null)
+
+            if (lastFolderUriString != null) {
+                val lastFolderUri = Uri.parse(lastFolderUriString)
+                try {
+                    val persistedUris = contentResolver.persistedUriPermissions
+                    if (persistedUris.any { it.uri == lastFolderUri && it.isReadPermission }) {
+                        isRestoringPlayback = true
+                        populatePlaylistFromDirectory(lastFolderUri)
+                    } else {
+                        prefs.edit().remove("last_folder_uri").apply()
+                        isRestoringPlayback = false
+                    }
+                } catch (e: SecurityException) {
+                    prefs.edit().remove("last_folder_uri").apply()
+                    isRestoringPlayback = false
+                }
+            }
+        } catch(e: Exception) {
+            isRestoringPlayback = false
+        }
+    }
+    
+    private fun bindToPlaybackService() {
+        val serviceIntent = Intent(this, PlaybackService::class.java)
+        ContextCompat.startForegroundService(this, serviceIntent)
+        bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE)
+    }
+
+    fun applyBrightnessFromSettings() {
+        BrightnessUtils.apply(window, prefs)
+    }
+
+    fun updateUiFromSettings() {
+        applyBrightnessFromSettings()
+
+        binding.skipButton.visibility = if(prefs.getBoolean("skip_button_visible", false)) View.VISIBLE else View.GONE
+        binding.repeatButton.visibility = if(prefs.getBoolean("repeat_button_visible", true)) View.VISIBLE else View.GONE
+        binding.deleteButton.visibility = if(prefs.getBoolean("delete_button_visible", true)) View.VISIBLE else View.GONE
+        binding.customControls.updateTimestampsVisibility(prefs.getBoolean("hide_time_visible", false))
+    }
+    
+    fun updateHidePlaylistBehavior() {
+        if (prefs.getBoolean("hide_play_enabled", false) && binding.playlistView.visibility == View.VISIBLE) {
+            startHidePlaylistTimer()
+        } else {
+            cancelHidePlaylistTimer()
+        }
+    }
+    
+    private fun startHidePlaylistTimer() {
+        if (!prefs.getBoolean("hide_play_enabled", false)) return
+        
+        cancelHidePlaylistTimer()
+        hidePlaylistRunnable = Runnable {
+            binding.playlistView.visibility = View.GONE
+        }
+        hidePlaylistHandler.postDelayed(hidePlaylistRunnable!!, 14000)
+    }
+    
+    private fun cancelHidePlaylistTimer() {
+        hidePlaylistRunnable?.let { hidePlaylistHandler.removeCallbacks(it) }
+    }
+    
+    fun clearCurrentVideoIntervals() {
+        if (!::dbHelper.isInitialized) return
+        val videoName = currentVideoName ?: return
+        dbHelper.saveSkipIntervals(videoName, emptyList())
+        skipIntervals = emptyList()
+        clearPressStack(videoName)
+        refreshPlaylistIntervalMetadata()
+    }
+    
+    fun refreshPlaylistIntervalMetadata() {
+        if (!::dbHelper.isInitialized) return
+        lifecycleScope.launch(Dispatchers.IO) {
+            val metadata = dbHelper.getVideoIntervalMetadata()
+            withContext(Dispatchers.Main) {
+                (binding.playlistView.adapter as? PlaylistAdapter)?.updateIntervalMetadata(metadata)
+            }
+        }
+    }
+    
+    private val positionCheckRunnable = object : Runnable {
+        override fun run() {
+            val player = playbackService?.player
+            if (player == null) {
+                return
+            }
+            if (isSkipping) {
+                positionHandler.postDelayed(this, 200)
+                return
+            }
+            if (!player.isPlaying) {
+                if (player.playWhenReady) {
+                    positionHandler.postDelayed(this, 300)
+                }
+                return
+            }
+
+            val currentPosMs = player.currentPosition
+            val duration = player.duration
+
+            if (player.repeatMode == Player.REPEAT_MODE_ONE && duration > 0 && currentPosMs >= duration - 1000) {
+                isRepeatingCurrentItem = true
+                player.seekTo(0)
+                isSkipping = true
+                Handler(Looper.getMainLooper()).postDelayed({ isSkipping = false }, 500)
+                positionHandler.postDelayed(this, 500)
+                return
+            }
+            
+            if (::dbHelper.isInitialized) {
+                for (interval in skipIntervals) {
+                    if (currentPosMs >= interval.startTimeMs && currentPosMs < interval.endTimeMs) {
+                        if (recentlySaved && System.currentTimeMillis() - lastSaveTime < 4000) {
+                            positionHandler.postDelayed(this, 500)
+                            return
+                        }
+                        recentlySaved = false
+                        performSkip(interval.endTimeMs)
+                        return
+                    }
+                }
+            }
+            positionHandler.postDelayed(this, 500)
+        }
+    }
+    
+    private fun performSkip(toPositionMs: Long) {
+        isSkipping = true
+        val player = playbackService?.player
+        if (player != null && player.repeatMode == Player.REPEAT_MODE_ONE && player.duration > 0 && toPositionMs >= player.duration - 1000) {
+            isRepeatingCurrentItem = true
+            player.seekTo(0)
+        } else {
+            player?.seekTo(toPositionMs)
+        }
+        // Let the isPlaying listener restart the position check runnable naturally after the seek completes
+        Handler(Looper.getMainLooper()).postDelayed({
+            isSkipping = false
+            // Manually restart the checker if it's not already running
+            positionHandler.removeCallbacks(positionCheckRunnable)
+            positionHandler.post(positionCheckRunnable)
+        }, 500)
+    }
+
+    private fun saveSkipEventOnly() {
+        val player = playbackService?.player ?: return
+        if (!::dbHelper.isInitialized || currentVideoName == null) return
+        val duration = player.duration
+        if (duration <= 0L) return
+
+        val currentTime = System.currentTimeMillis()
+        val currentPos = player.currentPosition
+
+        val startOffsetSec = prefs.getInt("skip_start_offset_seconds", 5)
+        val durationSec = prefs.getInt("skip_duration_seconds", 7)
+        val startPosMs = (currentPos - startOffsetSec * 1000L).coerceAtLeast(0L)
+        val endPosMs = (startPosMs + durationSec * 1000L).coerceAtMost(duration)
+
+        val workingList = this.skipIntervals.toMutableList()
+        val isRapidPress = (currentTime - lastSaveTime < 4000)
+        val freshCreatedAt = System.currentTimeMillis()
+
+        if (isRapidPress && workingList.isNotEmpty()) {
+            val targetIndex = workingList.indices.maxByOrNull { workingList[it].endTimeMs } ?: -1
+            if (targetIndex != -1) {
+                val target = workingList[targetIndex]
+                if (startPosMs >= target.startTimeMs && endPosMs > target.endTimeMs) {
+                    // Расширяем интервал вправо и обновляем createdAt до свежего
+                    workingList[targetIndex] = target.copy(endTimeMs = endPosMs, createdAt = freshCreatedAt)
+                } else if (startPosMs < target.startTimeMs) {
+                    workingList.add(SkipInterval(videoName = currentVideoName!!, startTimeMs = startPosMs, endTimeMs = endPosMs, createdAt = freshCreatedAt))
+                } else {
+                    // Новое нажатие полностью внутри существующего интервала —
+                    // всё равно обновляем createdAt, чтобы аудио подсветилось свежим (жёлтым)
+                    workingList[targetIndex] = target.copy(createdAt = freshCreatedAt)
+                }
+            }
+        } else {
+            workingList.add(SkipInterval(videoName = currentVideoName!!, startTimeMs = startPosMs, endTimeMs = endPosMs, createdAt = freshCreatedAt))
+        }
+
+        val merged = if (isRapidPress) IntervalUtils.mergeCloseIntervals(workingList, Long.MAX_VALUE) else IntervalUtils.mergeCloseIntervals(workingList)
+        this.skipIntervals = merged
+
+        lastSaveTime = currentTime
+        recentlySaved = true
+
+        // Запоминаем точный диапазон последнего нажатия, чтобы кнопка "stop"
+        // могла вырезать именно его из слитого интервала (даже если он поглощён большим).
+        pushLastPressRange(currentVideoName!!, startPosMs, endPosMs)
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            dbHelper.saveSkipIntervals(currentVideoName!!, merged)
+            val metadata = dbHelper.getVideoIntervalMetadata()
+            withContext(Dispatchers.Main) {
+                (binding.playlistView.adapter as? PlaylistAdapter)?.updateIntervalMetadata(metadata)
+            }
+        }
+    }
+
+    // ---------- Стек последних нажатий для кнопки "stop" ----------
+    // Хранится в SharedPreferences: "press_stack_<videoName>" как JSON-массив пар [start,end].
+    // Каждое нажатие skip/громкости кладёт в стек свой диапазон, "stop" — снимает последний.
+
+    private fun pressStackKey(videoName: String) = "press_stack_${videoName}"
+
+    private fun pushLastPressRange(videoName: String, startMs: Long, endMs: Long) {
+        val stack = loadPressStack(videoName).toMutableList()
+        stack.add(longArrayOf(startMs, endMs))
+        // Ограничиваем размер стека, чтобы prefs не разрастался бесконечно
+        if (stack.size > 500) {
+            stack.removeAt(0)
+        }
+        prefs.edit().putString(pressStackKey(videoName), encodePressStack(stack)).apply()
+    }
+
+    private fun loadPressStack(videoName: String): List<LongArray> {
+        val raw = prefs.getString(pressStackKey(videoName), null) ?: return emptyList()
+        val list = mutableListOf<LongArray>()
+        raw.trim('[', ']').split("),(").forEach { token ->
+            val cleaned = token.trim('(', ')', ' ').trim()
+            if (cleaned.isEmpty()) return@forEach
+            val parts = cleaned.split(",")
+            if (parts.size == 2) {
+                val s = parts[0].trim().toLongOrNull() ?: return@forEach
+                val e = parts[1].trim().toLongOrNull() ?: return@forEach
+                list.add(longArrayOf(s, e))
+            }
+        }
+        return list
+    }
+
+    private fun encodePressStack(stack: List<LongArray>): String {
+        if (stack.isEmpty()) return "[]"
+        return stack.joinToString(",", "[", "]") { "(${it[0]},${it[1]})" }
+    }
+
+    private fun popLastPressRange(videoName: String): LongArray? {
+        val stack = loadPressStack(videoName).toMutableList()
+        if (stack.isEmpty()) return null
+        val last = stack.removeAt(stack.lastIndex)
+        prefs.edit().putString(pressStackKey(videoName), encodePressStack(stack)).apply()
+        return last
+    }
+
+    /**
+     * Обработчик кнопки "stop": отменяет последнее нажатие skip/громкости.
+     * Точечно вырезает запомненный диапазон [start,end] из текущих интервалов,
+     * даже если он был поглощён большим слитым интервалом (расщепляет его на части).
+     */
+    fun undoLastPress() {
+        if (!::dbHelper.isInitialized || currentVideoName == null) return
+        val videoName = currentVideoName!!
+
+        val removed = popLastPressRange(videoName) ?: return
+
+        val newIntervals = IntervalUtils.subtractRange(this.skipIntervals, removed[0], removed[1])
+        this.skipIntervals = newIntervals
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            dbHelper.saveSkipIntervals(videoName, newIntervals)
+            val metadata = dbHelper.getVideoIntervalMetadata()
+            withContext(Dispatchers.Main) {
+                (binding.playlistView.adapter as? PlaylistAdapter)?.updateIntervalMetadata(metadata)
+            }
+        }
+    }
+
+    /** Полная очистка стека нажатий (используется при clearCurrentVideoIntervals и смене аудио). */
+    private fun clearPressStack(videoName: String) {
+        prefs.edit().remove(pressStackKey(videoName)).apply()
+    }
+    
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_UP || event.action == MotionEvent.ACTION_CANCEL) {
+            favoritesRunnable?.let { favoritesHandler.removeCallbacks(it) }
+            isGestureMoving = false
+        }
+
+        return gestureDetector.onTouchEvent(event) || super.onTouchEvent(event)
+    }
+    private fun showUiElements() { binding.uiContainer.visibility = View.VISIBLE }
+    private fun hideUiElements() { }
+    fun resetHideTimer() { }
+    
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            playbackService?.player?.let { player ->
+                if (player.isPlaying && player.duration > 0) {
+                    showUiElements()
+                    saveSkipEventOnly()
+                    if (prefs.getBoolean("continuous_skip_enabled", true)) {
+                        player.seekTo(player.currentPosition + 14000)
+                    }
+                    return true
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    fun getCurrentVideoNamePublic(): String? = currentVideoName
+
+    fun reloadSkipIntervalsForCurrentVideo() {
+        if (!::dbHelper.isInitialized || currentVideoName == null) return
+        lifecycleScope.launch(Dispatchers.IO) {
+            val intervals = dbHelper.getSkipIntervals(currentVideoName!!)
+            withContext(Dispatchers.Main) {
+                skipIntervals = intervals
+                Toast.makeText(this@MainActivity, "Кэш интервалов обновлен", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun seekToAndPlay(timeMs: Long) {
+        playbackService?.player?.let { player ->
+            player.seekTo(timeMs)
+            if (!player.isPlaying) {
+                player.play()
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        saveCurrentPosition()
+        broadcastPlayerViewVisible(false)
+    }
+    override fun onResume() {
+        super.onResume()
+        updateUiFromSettings()
+        // Применяем настройку «таймер pause»: если он включён — таймер
+        // бездействия не запускается и фон перекрашивается. Если выключен —
+        // таймер сбрасывается на 1800000 мс через startInactivityTimer().
+        applyTimerPauseSettings()
+        if (prefs.getBoolean("cycle_pause_enabled", false) && cyclePauseRunnable == null) {
+            applyCyclePauseSettings()
+        }
+        broadcastPlayerViewVisible(true)
+    }
+
+    
+    override fun onDestroy() {
+        super.onDestroy()
+
+        cancelHidePlaylistTimer()
+        cancelInactivityTimer()
+        cancelCyclePause()
+
+        // Удалить перед уничтожением Activity
+        playerListener?.let {
+            playbackService?.player?.removeListener(it)
+            playerListener = null
+        }
+
+        if (isBound) {
+            unbindService(serviceConnection)
+            isBound = false
+        }
+    }
+
+    private fun broadcastPlayerViewVisible(visible: Boolean) {
+        val intent = Intent("com.example.exoplayer.action.PLAYER_VIEW_RECT").setPackage(packageName)
+        intent.putExtra("visible", visible)
+        if (visible && ::binding.isInitialized) {
+            val loc = IntArray(2)
+            binding.playerView.getLocationOnScreen(loc)
+            intent.putExtra("left", loc[0])
+            intent.putExtra("top", loc[1])
+            intent.putExtra("right", loc[0] + binding.playerView.width)
+            intent.putExtra("bottom", loc[1] + binding.playerView.height)
+        }
+        sendBroadcast(intent)
+    }
+
+    private fun setupPlayerViewLayoutTracking() {
+        binding.playerView.viewTreeObserver.addOnGlobalLayoutListener {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                broadcastPlayerViewVisible(true)
+            }
+        }
+    }
+}
+
+// FILE: app/src/main/java/com/example/exoplayer/PointDeleteFragment.kt
+package com.example.exoplayer
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import android.widget.Toast
+import androidx.fragment.app.DialogFragment
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class PointDeleteFragment : DialogFragment() {
+
+    interface OnIntervalDeletedListener {
+        fun onIntervalDeleted()
+        fun onIntervalSeek(timeMs: Long)
+    }
+
+    private var listener: OnIntervalDeletedListener? = null
+    private var videoName: String? = null
+    private lateinit var recyclerView: RecyclerView
+    private lateinit var adapter: IntervalAdapter
+    private lateinit var dbHelper: DatabaseHelper
+
+    fun setOnIntervalDeletedListener(l: OnIntervalDeletedListener) {
+        listener = l
+    }
+
+    companion object {
+        private const val ARG_VIDEO_NAME = "video_name"
+        fun newInstance(videoName: String): PointDeleteFragment {
+            return PointDeleteFragment().apply {
+                arguments = Bundle().apply { putString(ARG_VIDEO_NAME, videoName) }
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        videoName = arguments?.getString(ARG_VIDEO_NAME)
+        dbHelper = DatabaseHelper(requireContext())
+    }
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
+        val context = requireContext()
+        recyclerView = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context)
+        }
+        return recyclerView
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        loadIntervals()
+    }
+
+    private fun loadIntervals() {
+        val name = videoName ?: return
+        lifecycleScope.launch(Dispatchers.IO) {
+            val intervals = dbHelper.getSkipIntervals(name)
+            withContext(Dispatchers.Main) {
+                if (!isAdded) return@withContext
+                if (intervals.isEmpty()) {
+                    Toast.makeText(context, "Нет интервалов", Toast.LENGTH_SHORT).show()
+                    dismiss()
+                    return@withContext
+                }
+                adapter = IntervalAdapter(intervals.toMutableList()) { interval ->
+                    listener?.onIntervalSeek(interval.startTimeMs)
+                }
+                recyclerView.adapter = adapter
+                setupSwipeToDelete()
+            }
+        }
+    }
+
+    private fun setupSwipeToDelete() {
+        val itemTouchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
+            override fun onMove(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean = false
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
+                val position = viewHolder.adapterPosition
+                val interval = adapter.getItem(position)
+                lifecycleScope.launch(Dispatchers.IO) {
+                    dbHelper.deleteIntervalById(interval.id)
+                    withContext(Dispatchers.Main) {
+                        if (isAdded) {
+                            adapter.removeAt(position)
+                            if (adapter.itemCount == 0) {
+                                dismiss()
+                            }
+                            listener?.onIntervalDeleted()
+                        }
+                    }
+                }
+            }
+
+            override fun onChildDraw(c: Canvas, recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder, dX: Float, dY: Float, actionState: Int, isCurrentlyActive: Boolean) {
+                super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive)
+            }
+        })
+        itemTouchHelper.attachToRecyclerView(recyclerView)
+    }
+
+    private class IntervalAdapter(
+        private val intervals: MutableList<SkipInterval>,
+        private val onIntervalClick: (SkipInterval) -> Unit
+    ) : RecyclerView.Adapter<IntervalAdapter.ViewHolder>() {
+        private val DURATION_THRESHOLD_MS = 87_000L
+        private val FRESH_THRESHOLD_MS = 300_000L
+
+        class ViewHolder(val textView: TextView) : RecyclerView.ViewHolder(textView)
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+            val tv = TextView(parent.context).apply {
+                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                setPadding(32, 24, 32, 24)
+                textSize = 16f
+            }
+            return ViewHolder(tv)
+        }
+
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+            val interval = intervals[position]
+            val durationMs = interval.endTimeMs - interval.startTimeMs
+            val isLong = durationMs > DURATION_THRESHOLD_MS
+            val isFresh = System.currentTimeMillis() - interval.createdAt < FRESH_THRESHOLD_MS
+            holder.textView.text = "${formatTime(interval.startTimeMs)} – ${formatTime(interval.endTimeMs)}"
+            val bgColor = when {
+                isFresh -> Color.YELLOW
+                isLong -> Color.rgb(64, 64, 64)
+                else -> Color.TRANSPARENT
+            }
+            val textColor = when {
+                isFresh -> Color.BLACK
+                isLong -> Color.WHITE
+                else -> Color.BLACK
+            }
+            holder.textView.setBackgroundColor(bgColor)
+            holder.textView.setTextColor(textColor)
+            holder.textView.setOnClickListener { onIntervalClick(interval) }
+        }
+
+        override fun getItemCount() = intervals.size
+
+        fun getItem(position: Int) = intervals[position]
+
+        fun removeAt(position: Int) {
+            intervals.removeAt(position)
+            notifyItemRemoved(position)
+        }
+
+        private fun formatTime(ms: Long): String {
+            val totalSeconds = ms / 1000
+            val minutes = totalSeconds / 60
+            val seconds = totalSeconds % 60
+            return String.format("%02d:%02d", minutes, seconds)
+        }
+    }
+}
+
+// FILE: app/src/main/java/com/example/exoplayer/CustomControlsView.kt
+package com.example.exoplayer
+import android.content.Context
+import android.media.AudioManager
+import android.util.AttributeSet
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.SeekBar
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import com.example.exoplayer.databinding.CustomControlsBinding
+
+class CustomControlsView @JvmOverloads constructor(c: Context, a: AttributeSet? = null, d: Int = 0) : FrameLayout(c, a, d) {
+    private val b: CustomControlsBinding = CustomControlsBinding.inflate(LayoutInflater.from(c), this, true)
+    private var p: ExoPlayer? = null
+    private var am: AudioManager? = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var isUserSeeking = false
+    private var isUserVolumeSeeking = false
+    private var pa: MainActivity? = if (c is MainActivity) c else null
+    private val progressUpdateRunnable = object : Runnable { override fun run() { updateProgress(); postDelayed(this, 500) } }
+    init { setupControls() }
+    fun setPlayer(e: ExoPlayer) { this.p = e; removeCallbacks(progressUpdateRunnable); post(progressUpdateRunnable) }
+    fun updateTimestampsVisibility(hide: Boolean) { val v = if (hide) View.GONE else View.VISIBLE; b.tvCurrentTime.visibility = v; b.tvDuration.visibility = v }
+    fun syncVolumeSlider(volume: Int) {
+        if (!isUserVolumeSeeking) {
+            b.volumeSeekBar.progress = volume.coerceIn(0, b.volumeSeekBar.max)
+        }
+    }
+    private fun setupControls() {
+        b.volumeSeekBar.max = am!!.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        b.volumeSeekBar.progress = am!!.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val listener = object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar, p: Int, u: Boolean) {
+                if (u && s.id == b.volumeSeekBar.id) {
+                    am?.setStreamVolume(AudioManager.STREAM_MUSIC, p, 0)
+                    pa?.saveVolumeForCurrentTrack(p)
+                }
+            }
+            override fun onStartTrackingTouch(s: SeekBar) {
+                isUserSeeking = (s.id == b.progressSeekBar.id)
+                isUserVolumeSeeking = (s.id == b.volumeSeekBar.id)
+                pa?.resetHideTimer()
+            }
+            override fun onStopTrackingTouch(s: SeekBar) {
+                if (s.id == b.progressSeekBar.id) {
+                    val seekPosition = s.progress.toLong()
+                    p?.seekTo(seekPosition)
+                    if (seekPosition < 1000) {
+                        pa?.resetInitialSkipFlag()
+                    }
+                }
+                isUserSeeking = false
+                isUserVolumeSeeking = false
+                pa?.resetHideTimer()
+            }
+        }
+        b.volumeSeekBar.setOnSeekBarChangeListener(listener)
+        b.progressSeekBar.setOnSeekBarChangeListener(listener)
+    }
+    private fun updateProgress() {
+        p?.let {
+            if (it.playbackState != Player.STATE_IDLE && it.duration > 0 && !isUserSeeking) { b.progressSeekBar.max = it.duration.toInt(); b.progressSeekBar.progress = it.currentPosition.toInt() }
+            b.tvCurrentTime.text = TimeUtils.msToHHMMSS(it.currentPosition)
+            b.tvDuration.text = TimeUtils.msToHHMMSS(it.duration)
+        }
+        if (!isUserVolumeSeeking) {
+            b.volumeSeekBar.progress = am!!.getStreamVolume(AudioManager.STREAM_MUSIC)
+        }
+    }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); removeCallbacks(progressUpdateRunnable) }
+}
+
+// FILE: app/src/main/java/com/example/exoplayer/FavoritesDialog.kt
+package com.example.exoplayer
+
+import android.app.Dialog
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.ViewGroup
+import androidx.fragment.app.DialogFragment
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+
+class FavoritesDialog : DialogFragment() {
+
+    interface OnFavoriteSelectedListener {
+        fun onFavoriteSelected(uri: Uri)
+    }
+
+    private var listener: OnFavoriteSelectedListener? = null
+
+    fun setOnFavoriteSelectedListener(l: OnFavoriteSelectedListener) {
+        listener = l
+    }
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val context = requireContext()
+        val prefs = context.getSharedPreferences("player_settings", Context.MODE_PRIVATE)
+        val favoritesJson = prefs.getString("favorites_uris_list", "[]")
+        val favoriteUris = favoritesJson?.let { parseJsonArray(it) }?.toMutableList() ?: mutableListOf()
+
+        val adapter = FavoritesAdapter(favoriteUris, context,
+            onItemClick = { uri ->
+                listener?.onFavoriteSelected(uri)
+                dismiss()
+            }
+        )
+
+        val recyclerView = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context)
+            this.adapter = adapter
+            isNestedScrollingEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+
+        val callback = object : ItemTouchHelper.SimpleCallback(
+            ItemTouchHelper.UP or ItemTouchHelper.DOWN,
+            ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT
+        ) {
+            override fun onMove(rv: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder): Boolean {
+                adapter.onItemMove(from.adapterPosition, to.adapterPosition)
+                return true
+            }
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
+                adapter.onItemDismiss(viewHolder.adapterPosition)
+            }
+
+            override fun isLongPressDragEnabled(): Boolean = true
+
+            override fun clearView(rv: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+                super.clearView(rv, viewHolder)
+                adapter.commitOrder()
+            }
+
+            override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
+                super.onSelectedChanged(viewHolder, actionState)
+                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
+                    viewHolder?.itemView?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                }
+            }
+        }
+        ItemTouchHelper(callback).attachToRecyclerView(recyclerView)
+
+        val container = android.widget.FrameLayout(context).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                context.resources.displayMetrics.heightPixels * 2 / 3
+            )
+            addView(recyclerView)
+        }
+
+        return MaterialAlertDialogBuilder(context)
+            .setTitle("Избранное")
+            .setView(container)
+            .setNegativeButton("Закрыть", null)
+            .create()
+    }
+
+    private fun parseJsonArray(json: String): List<String> {
+        if (json == "[]") return emptyList()
+        return json.trim('[', ']')
+            .split(",")
+            .map { it.trim().trim('"') }
+            .filter { it.isNotEmpty() }
+    }
+}
+
+
+// FILE: app/src/main/java/com/example/exoplayer/FavoritesAdapter.kt
+package com.example.exoplayer
+
+import android.content.Context
+import android.net.Uri
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import androidx.documentfile.provider.DocumentFile
+import androidx.recyclerview.widget.RecyclerView
+import com.example.exoplayer.databinding.FavoriteItemBinding
+
+class FavoritesAdapter(
+    private val favoriteUris: MutableList<String>,
+    private val context: Context,
+    private val onItemClick: (Uri) -> Unit
+) : RecyclerView.Adapter<FavoritesAdapter.FavoriteViewHolder>() {
+
+    class FavoriteViewHolder(val binding: FavoriteItemBinding) : RecyclerView.ViewHolder(binding.root)
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): FavoriteViewHolder =
+        FavoriteViewHolder(FavoriteItemBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+
+    override fun onBindViewHolder(holder: FavoriteViewHolder, position: Int) {
+        val uriString = favoriteUris[position]
+        val uri = Uri.parse(uriString)
+        holder.binding.tvFavoriteName.text = getFileNameFromUri(uri)
+        holder.itemView.setOnClickListener { onItemClick(uri) }
+    }
+
+    private fun getFileNameFromUri(uri: Uri): String {
+        return try {
+            DocumentFile.fromSingleUri(context, uri)?.name ?: uri.lastPathSegment ?: "Unknown"
+        } catch (e: Exception) {
+            uri.lastPathSegment ?: "Unknown"
+        }
+    }
+
+    fun onItemMove(from: Int, to: Int) {
+        if (from == to) return
+        val moved = favoriteUris.removeAt(from)
+        favoriteUris.add(to, moved)
+        notifyItemMoved(from, to)
+    }
+
+    fun onItemDismiss(position: Int) {
+        if (position < 0 || position >= favoriteUris.size) return
+        favoriteUris.removeAt(position)
+        notifyItemRemoved(position)
+        commitOrder()
+    }
+
+    fun commitOrder() {
+        val prefs = context.getSharedPreferences("player_settings", Context.MODE_PRIVATE)
+        prefs.edit().putString("favorites_uris_list", toJsonArray(favoriteUris)).apply()
+    }
+
+    private fun toJsonArray(list: List<String>): String {
+        if (list.isEmpty()) return "[]"
+        return list.joinToString(",", "[", "]") { "\"$it\"" }
+    }
+
+    override fun getItemCount() = favoriteUris.size
+}
+
+// FILE: app/src/main/java/com/example/exoplayer/FileLogger.kt
+package com.example.exoplayer
+
+import android.os.Environment
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+object FileLogger {
+    private fun getLogDirectory(): File? {
+        return try {
+            val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val appDir = File(downloadDir, "exoplayer")
+            if (!appDir.exists()) {
+                appDir.mkdirs()
+            }
+            appDir
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun log(fileName: String, message: String) {
+        // Logging disabled
+    }
+}
+
+// FILE: app/src/main/java/com/example/exoplayer/PlaylistItem.kt
+package com.example.exoplayer
+import android.net.Uri
+data class PlaylistItem(val uri: Uri, val name: String, val dbKey: String = name)
+
+// FILE: app/src/main/java/com/example/exoplayer/PlaylistAdapter.kt
+package com.example.exoplayer
+import android.annotation.SuppressLint
+import android.graphics.Color
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import androidx.recyclerview.widget.RecyclerView
+import com.example.exoplayer.databinding.PlaylistItemBinding
+
+class PlaylistAdapter(
+    private var playlist: List<PlaylistItem>,
+    private val onItemClick: (Int) -> Unit
+) : RecyclerView.Adapter<PlaylistAdapter.PlaylistViewHolder>() {
+    private var currentIndex = -1
+    private var intervalMetadata: Map<String, Pair<Boolean, Long>> = emptyMap()
+    private val FRESH_THRESHOLD_MS = 300_000L
+    class PlaylistViewHolder(val binding: PlaylistItemBinding) : RecyclerView.ViewHolder(binding.root)
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PlaylistViewHolder =
+        PlaylistViewHolder(PlaylistItemBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+    override fun onBindViewHolder(holder: PlaylistViewHolder, position: Int) {
+        val item = playlist[position]
+        holder.binding.tvTrackName.text = item.name
+        val meta = intervalMetadata[item.dbKey]
+        val hasIntervals = meta?.first == true
+        val isFresh = meta?.second?.let { System.currentTimeMillis() - it < FRESH_THRESHOLD_MS } == true
+        val bgColor = when {
+            position == currentIndex -> Color.rgb(100, 100, 100)
+            isFresh -> Color.YELLOW
+            hasIntervals -> Color.rgb(211, 211, 211)
+            else -> Color.TRANSPARENT
+        }
+        holder.binding.tvTrackName.setBackgroundColor(bgColor)
+        holder.itemView.setOnClickListener { onItemClick(position) }
+    }
+    @SuppressLint("NotifyDataSetChanged")
+    fun updatePlaylist(newPlaylist: List<PlaylistItem>) { this.playlist = newPlaylist; notifyDataSetChanged() }
+    fun setCurrentIndex(index: Int) { val old = currentIndex; currentIndex = index; if (old >= 0) notifyItemChanged(old); if (index >= 0) notifyItemChanged(index) }
+    @SuppressLint("NotifyDataSetChanged")
+    fun updateIntervalMetadata(metadata: Map<String, Pair<Boolean, Long>>) { this.intervalMetadata = metadata; notifyDataSetChanged() }
+    override fun getItemCount() = playlist.size
+}
+
+// FILE: app/src/main/java/com/example/exoplayer/SavedDirectoriesDialog.kt
+package com.example.exoplayer
+
+import android.app.Dialog
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.documentfile.provider.DocumentFile
+import androidx.fragment.app.DialogFragment
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+
+class SavedDirectoriesDialog : DialogFragment() {
+    
+    interface OnDirectorySelectedListener {
+        fun onDirectorySelected(uri: Uri)
+        fun onNewDirectoryRequested()
+    }
+    
+    private var listener: OnDirectorySelectedListener? = null
+    
+    fun setOnDirectorySelectedListener(l: OnDirectorySelectedListener) {
+        listener = l
+    }
+    
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val context = requireContext()
+        val prefs = context.getSharedPreferences("player_settings", Context.MODE_PRIVATE)
+        val savedUris = prefs.getStringSet("saved_directory_uris", emptySet()) ?: emptySet()
+        
+        val validUris = mutableSetOf<String>()
+        for (uriString in savedUris) {
+            try {
+                val uri = Uri.parse(uriString)
+                val doc = DocumentFile.fromTreeUri(context, uri)
+                if (doc != null && doc.exists() && doc.canRead()) {
+                    validUris.add(uriString)
+                }
+            } catch (e: SecurityException) {
+            }
+        }
+        
+        if (validUris.size != savedUris.size) {
+            prefs.edit().putStringSet("saved_directory_uris", validUris).apply()
+        }
+        
+        val adapter = DirectoryAdapter(validUris.toList(), context) { uri ->
+            listener?.onDirectorySelected(Uri.parse(uri))
+            dismiss()
+        }
+        
+        val recyclerView = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context)
+            this.adapter = adapter
+        }
+        
+        return MaterialAlertDialogBuilder(context)
+            .setTitle("Сохранённые каталоги")
+            .setView(recyclerView)
+            .setPositiveButton("Добавить новый") { _, _ ->
+                listener?.onNewDirectoryRequested()
+            }
+            .setNegativeButton("Отмена", null)
+            .create()
+    }
+    
+    private class DirectoryAdapter(
+        private val uris: List<String>,
+        private val context: Context,
+        private val onItemClick: (String) -> Unit
+    ) : RecyclerView.Adapter<DirectoryAdapter.ViewHolder>() {
+        
+        class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+            val textView: TextView = view.findViewById(android.R.id.text1)
+        }
+        
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(android.R.layout.simple_list_item_1, parent, false)
+            return ViewHolder(view)
+        }
+        
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+            val uri = Uri.parse(uris[position])
+            
+            try {
+                val doc = DocumentFile.fromTreeUri(context, uri)
+                if (doc != null && doc.exists() && doc.canRead()) {
+                    holder.textView.text = doc.name ?: "Unknown"
+                    holder.textView.alpha = 1.0f
+                    setupGestureDetection(holder, uris[position])
+                } else {
+                    holder.textView.text = "Unknown (недоступен)"
+                    holder.textView.alpha = 0.5f
+                    holder.itemView.setOnClickListener { 
+                        removeUri(uris[position])
+                    }
+                }
+            } catch (e: SecurityException) {
+                holder.textView.text = "Unknown (недоступен)"
+                holder.textView.alpha = 0.5f
+                holder.itemView.setOnClickListener { 
+                    removeUri(uris[position])
+                }
+            }
+        }
+        
+        private fun setupGestureDetection(holder: ViewHolder, uriString: String) {
+            var startX = 0f
+            var startY = 0f
+            var isLongPress = false
+            val longPressHandler = android.os.Handler(android.os.Looper.getMainLooper())
+            val longPressRunnable = Runnable {
+                isLongPress = true
+                holder.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            }
+            
+            holder.itemView.setOnTouchListener { v, event ->
+                when (event.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        startX = event.x
+                        startY = event.y
+                        isLongPress = false
+                        longPressHandler.postDelayed(longPressRunnable, 1400)
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        if (isLongPress) {
+                            val deltaX = event.x - startX
+                            val deltaY = kotlin.math.abs(event.y - startY)
+                            
+                            if (kotlin.math.abs(deltaX) > 150 && deltaY < 100) {
+                                longPressHandler.removeCallbacks(longPressRunnable)
+                                removeUri(uriString)
+                                return@setOnTouchListener true
+                            }
+                        }
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                        longPressHandler.removeCallbacks(longPressRunnable)
+                        if (!isLongPress) {
+                            v.performClick()
+                            onItemClick(uriString)
+                        }
+                        isLongPress = false
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+        
+        private fun removeUri(uriString: String) {
+            val prefs = context.getSharedPreferences("player_settings", Context.MODE_PRIVATE)
+            val savedUris = prefs.getStringSet("saved_directory_uris", mutableSetOf()) ?: mutableSetOf()
+            val updatedUris = savedUris.toMutableSet()
+            updatedUris.remove(uriString)
+            prefs.edit().putStringSet("saved_directory_uris", updatedUris).apply()
+            
+            if (context is androidx.fragment.app.FragmentActivity) {
+                context.supportFragmentManager.findFragmentByTag("SavedDirectoriesDialog")?.let { fragment ->
+                    if (fragment is SavedDirectoriesDialog) {
+                        fragment.dismiss()
+                        val newDialog = SavedDirectoriesDialog()
+                        newDialog.setOnDirectorySelectedListener(fragment.listener!!)
+                        newDialog.show(context.supportFragmentManager, "SavedDirectoriesDialog")
+                    }
+                }
+            }
+        }
+        
+        override fun getItemCount() = uris.size
+    }
+}
+
+// FILE: app/src/main/java/com/example/exoplayer/BrightnessUtils.kt
+package com.example.exoplayer
+
+import android.content.SharedPreferences
+import android.view.Window
+import android.view.WindowManager
+
+object BrightnessUtils {
+    fun apply(window: Window, prefs: SharedPreferences) {
+        val lp = window.attributes
+        if (prefs.getBoolean("brightness_control_enabled", false)) {
+            val level = prefs.getInt("brightness_level", 50).coerceIn(0, 100)
+            lp.screenBrightness = level / 100f
+        } else {
+            lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+        window.attributes = lp
+    }
+}
+
+// FILE: app/src/main/java/com/example/exoplayer/TimeUtils.kt
+package com.example.exoplayer
+import java.util.concurrent.TimeUnit
+object TimeUtils {
+    fun msToHHMMSS(ms: Long): String {
+        val safeMs = if (ms < 0) 0 else ms
+        return String.format("%02d:%02d:%02d",
+            TimeUnit.MILLISECONDS.toHours(safeMs),
+            TimeUnit.MILLISECONDS.toMinutes(safeMs) % TimeUnit.HOURS.toMinutes(1),
+            TimeUnit.MILLISECONDS.toSeconds(safeMs) % TimeUnit.MINUTES.toSeconds(1))
+    }
+    fun hhmmssToMs(time: String): Long {
+        return try { val p = time.split(":"); if (p.size != 3) 0L else TimeUnit.HOURS.toMillis(p[0].toLong()) + TimeUnit.MINUTES.toMillis(p[1].toLong()) + TimeUnit.SECONDS.toMillis(p[2].toLong()) } catch (e: Exception) { 0L }
+    }
+}
+
+// FILE: app/src/main/java/com/example/exoplayer/SkipInterval.kt
+package com.example.exoplayer
+data class SkipInterval(val id: Long = 0, val videoName: String, val startTimeMs: Long, val endTimeMs: Long, val createdAt: Long = 0L)
+
+// FILE: app/src/main/java/com/example/exoplayer/IntervalUtils.kt
+package com.example.exoplayer
+object IntervalUtils {
+    fun mergeCloseIntervals(intervals: List<SkipInterval>, maxGapMs: Long = 4000): List<SkipInterval> {
+        if (intervals.isEmpty()) return emptyList()
+        val sorted = intervals.sortedBy { it.startTimeMs }
+        val merged = mutableListOf<SkipInterval>()
+
+        var current = sorted.first()
+        for (i in 1 until sorted.size) {
+            val next = sorted[i]
+            if (next.startTimeMs <= current.endTimeMs + maxGapMs) { current = current.copy(endTimeMs = maxOf(current.endTimeMs, next.endTimeMs), createdAt = maxOf(current.createdAt, next.createdAt)) }
+            else { merged.add(current); current = next }
+        }
+        merged.add(current)
+        return merged
+    }
+
+    /**
+     * Точечно вычитает диапазон [holeStart, holeEnd] из списка интервалов.
+     * Если интервал полностью покрывается дыркой — он удаляется.
+     * Если дырка строго внутри — интервал разбивается на две части.
+     * Если дырка срезает край — интервал обрезается.
+     * createdAt сохраняется, чтобы оставшиеся фрагменты не «теряли свежесть».
+     */
+    fun subtractRange(intervals: List<SkipInterval>, holeStart: Long, holeEnd: Long): List<SkipInterval> {
+        if (intervals.isEmpty()) return emptyList()
+        val result = mutableListOf<SkipInterval>()
+        for (iv in intervals.sortedBy { it.startTimeMs }) {
+            // Нет пересечения вообще
+            if (holeEnd <= iv.startTimeMs || holeStart >= iv.endTimeMs) {
+                result.add(iv)
+                continue
+            }
+            // Дырка полностью покрывает интервал — удаляем его целиком
+            if (holeStart <= iv.startTimeMs && holeEnd >= iv.endTimeMs) {
+                continue
+            }
+            // Левый остаток [iv.startTimeMs .. holeStart]
+            if (holeStart > iv.startTimeMs) {
+                result.add(iv.copy(endTimeMs = holeStart))
+            }
+            // Правый остаток [holeEnd .. iv.endTimeMs]
+            if (holeEnd < iv.endTimeMs) {
+                result.add(iv.copy(startTimeMs = holeEnd))
+            }
+        }
+        return result
+    }
+}
+
+// FILE: app/src/main/java/com/example/exoplayer/BackupUtils.kt
+package com.example.exoplayer
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+
+object BackupUtils {
+    
+    suspend fun backupDatabase(context: Context, treeUri: Uri): Boolean {
+        return withContext(Dispatchers.IO) {
+            try {
+                val dbFile = context.getDatabasePath("exoplayer.db")
+                if (!dbFile.exists()) return@withContext false
+                
+                val docFile = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                    treeUri,
+                    android.provider.DocumentsContract.getTreeDocumentId(treeUri)
+                )
+                
+                val newFile = android.provider.DocumentsContract.createDocument(
+                    context.contentResolver,
+                    docFile,
+                    "application/octet-stream",
+                    "exoplayer.db"
+                ) ?: return@withContext false
+                
+                context.contentResolver.openOutputStream(newFile)?.use { output ->
+                    dbFile.inputStream().use { input ->
+                        input.copyTo(output)
+                    }
+                } ?: return@withContext false
+                
+                return@withContext true
+            } catch (e: Exception) {
+                e.printStackTrace()
+                return@withContext false
+            }
+        }
+    }
+    
+    suspend fun restoreDatabase(context: Context, sourceUri: Uri): Boolean {
+        return withContext(Dispatchers.IO) {
+            try {
+                val dbFile = context.getDatabasePath("exoplayer.db")
+                val walFile = File(dbFile.path + "-wal")
+                val shmFile = File(dbFile.path + "-shm")
+
+                DatabaseHelper(context).close()
+
+                if (dbFile.exists()) dbFile.delete()
+                if (walFile.exists()) walFile.delete()
+                if (shmFile.exists()) shmFile.delete()
+
+                context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    FileOutputStream(dbFile).use { output ->
+                        input.copyTo(output)
+                    }
+                } ?: return@withContext false
+
+                return@withContext true
+            } catch (e: Exception) {
+                e.printStackTrace()
+                return@withContext false
+            }
+        }
+    }
+}
+
+// FILE: app/src/main/java/com/example/exoplayer/DatabaseHelper.kt
+package com.example.exoplayer
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
+import android.database.sqlite.SQLiteOpenHelper
+import android.provider.BaseColumns
+import java.io.File
+
+class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+    object TableInfo : BaseColumns {
+        const val T = "up_events"
+        const val C_VID = "video_name"
+        const val C_START = "start_time"
+        const val C_END = "end_time"
+        const val C_CREATED_AT = "created_at"
+    }
+    companion object {
+        const val DATABASE_VERSION = 2
+        const val DATABASE_NAME = "exoplayer.db"
+    }
+    
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE ${TableInfo.T} (${BaseColumns._ID} INTEGER PRIMARY KEY AUTOINCREMENT, ${TableInfo.C_VID} TEXT NOT NULL, ${TableInfo.C_START} INTEGER NOT NULL, ${TableInfo.C_END} INTEGER NOT NULL, ${TableInfo.C_CREATED_AT} INTEGER NOT NULL DEFAULT 0)")
+    }
+    
+    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {
+        if (o < 2) {
+            db.execSQL("ALTER TABLE ${TableInfo.T} ADD COLUMN ${TableInfo.C_CREATED_AT} INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
+    fun getSkipIntervals(videoName: String): List<SkipInterval> {
+        val intervals = mutableListOf<SkipInterval>()
+        try {
+            readableDatabase.query(TableInfo.T, null, "${TableInfo.C_VID} = ?", arrayOf(videoName), null, null, null)
+            .use { cursor ->
+                if (cursor == null) return emptyList()
+                while (cursor.moveToNext()) {
+                    intervals.add(SkipInterval(
+                        cursor.getLong(cursor.getColumnIndexOrThrow(BaseColumns._ID)),
+                        videoName,
+                        cursor.getLong(cursor.getColumnIndexOrThrow(TableInfo.C_START)),
+                        cursor.getLong(cursor.getColumnIndexOrThrow(TableInfo.C_END)),
+                        cursor.getLong(cursor.getColumnIndexOrThrow(TableInfo.C_CREATED_AT))
+                    ))
+                }
+            }
+        } catch (e: SQLiteException) {
+        } catch (_: Exception) {
+        }
+        return intervals.sortedBy { it.startTimeMs }
+    }
+
+    fun saveSkipIntervals(videoName: String, intervals: List<SkipInterval>) {
+        try {
+            writableDatabase.beginTransaction()
+            writableDatabase.delete(TableInfo.T, "${TableInfo.C_VID} = ?", arrayOf(videoName))
+            intervals.forEach {
+                writableDatabase.insert(TableInfo.T, null, ContentValues().apply {
+                    put(TableInfo.C_VID, videoName)
+                    put(TableInfo.C_START, it.startTimeMs)
+                    put(TableInfo.C_END, it.endTimeMs)
+                    put(TableInfo.C_CREATED_AT, it.createdAt)
+                })
+            }
+            writableDatabase.setTransactionSuccessful()
+        } catch (e: SQLiteException) {
+        } catch (_: Exception) {
+        }
+        finally {
+            try {
+                if (writableDatabase.inTransaction()) {
+                    writableDatabase.endTransaction()
+                }
+            } catch (e: SQLiteException) {
+            }
+        }
+    }
+
+    fun getAllUniqueVideoNames(): List<String> {
+        val names = mutableListOf<String>()
+        try {
+            val cursor = readableDatabase.query(
+                true, TableInfo.T, arrayOf(TableInfo.C_VID),
+                null, null, null, null,
+                "${TableInfo.C_VID} COLLATE NOCASE ASC", null
+            )
+            cursor.use {
+                while (it.moveToNext()) {
+                    names.add(it.getString(0))
+                }
+            }
+        } catch (e: Exception) { e.printStackTrace() }
+        return names
+    }
+
+    fun deleteIntervalsByName(videoName: String): Int {
+        return try {
+            writableDatabase.delete(TableInfo.T, "${TableInfo.C_VID} = ?", arrayOf(videoName))
+        } catch (e: Exception) { 0 }
+    }
+
+    fun deleteIntervalById(id: Long): Int {
+        return try {
+            writableDatabase.delete(TableInfo.T, "${BaseColumns._ID} = ?", arrayOf(id.toString()))
+        } catch (e: Exception) { 0 }
+    }
+
+    fun getVideoIntervalMetadata(): Map<String, Pair<Boolean, Long>> {
+        val result = mutableMapOf<String, Pair<Boolean, Long>>()
+        try {
+            val cursor = readableDatabase.query(
+                true, TableInfo.T,
+                arrayOf(TableInfo.C_VID, "MAX(${TableInfo.C_CREATED_AT}) as max_created"),
+                null, null, TableInfo.C_VID, null, null, null
+            )
+            cursor.use {
+                while (it.moveToNext()) {
+                    val name = it.getString(0)
+                    val maxCreated = it.getLong(1)
+                    result[name] = true to maxCreated
+                }
+            }
+        } catch (e: Exception) { e.printStackTrace() }
+        return result
+    }
+}
+
+
+// FILE: app/src/main/res/layout/activity_main.xml
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/light_gray"
+    tools:context=".MainActivity">
+
+    <androidx.media3.ui.PlayerView
+        android:id="@+id/player_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:use_controller="false"
+        app:use_artwork="false" />
+        
+    <FrameLayout
+        android:id="@+id/ui_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <com.example.exoplayer.CustomControlsView
+            android:id="@+id/custom_controls"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:orientation="horizontal"
+            android:padding="16dp">
+
+            <ImageButton
+                android:id="@+id/saved_directories_button"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginStart="16dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Saved Directories"
+                android:src="@drawable/ic_folder_special"
+                android:scaleType="fitCenter"
+                app:tint="@color/grey_button" />
+
+            <ImageButton
+                android:id="@+id/favorites_button"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginStart="16dp"
+                android:background="@drawable/ic_favorites_button_background"
+                android:contentDescription="Favorites" />
+
+            <ImageButton
+                android:id="@+id/toggle_playlist_button"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginStart="16dp"
+                android:background="@drawable/grey_button_background_simple"
+                android:contentDescription="Toggle Playlist"
+                android:src="@drawable/ic_playlist"
+                android:scaleType="fitCenter" />
+
+            <ImageButton
+                android:id="@+id/settings_button"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginStart="16dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/settings"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_settings_grey" />
+
+            <ImageButton
+                android:id="@+id/repeat_button"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginStart="16dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Repeat"
+                android:src="@drawable/ic_repeat"
+                app:tint="@color/white" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/skip_button"
+            android:layout_width="102dp"
+            android:layout_height="102dp"
+            android:layout_gravity="center_vertical|start"
+            android:layout_marginStart="24dp"
+            android:backgroundTint="#C3C3C3"
+            android:text=">>"
+            android:textColor="@android:color/black"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+                
+        <Button
+            android:id="@+id/delete_button"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_gravity="center"
+            android:backgroundTint="#C3C3C3" />
+
+    </FrameLayout>
+    
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/playlist_view"
+        android:layout_width="300dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:background="#A0000000"
+        android:visibility="gone"
+        tools:visibility="visible" />
+</FrameLayout>
+
+
+// FILE: app/src/main/res/drawable/ic_folder_special.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android" 
+    android:width="24dp" 
+    android:height="24dp" 
+    android:viewportWidth="24" 
+    android:viewportHeight="24">
+    <path 
+        android:fillColor="#C3C3C3" 
+        android:pathData="M10,4H4c-1.1,0 -1.99,0.9 -1.99,2L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8l-2,-2z"/>
+    <path 
+        android:fillColor="#C3C3C3" 
+        android:pathData="M15,12l-3,3l-3,-3h2V9h2v3z"/>
+</vector>
+
+// FILE: app/src/main/res/layout/custom_controls.xml
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clickable="false"
+    android:focusable="false">
+    <SeekBar android:id="@+id/volume_seek_bar" android:layout_width="320dp" android:layout_height="80dp" android:layout_gravity="start|center_vertical" android:layout_marginStart="-140dp" android:progressDrawable="@drawable/custom_seekbar" android:thumb="@drawable/custom_thumb" android:rotation="270" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:layout_marginBottom="20dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="16dp">
+        <TextView android:id="@+id/tv_current_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/white" android:text="00:00:00" />
+        <SeekBar android:id="@+id/progress_seek_bar" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:layout_marginEnd="8dp" android:progressDrawable="@drawable/custom_seekbar" android:thumb="@drawable/custom_thumb" />
+        <TextView android:id="@+id/tv_duration" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/white" android:text="00:00:00" />
+    </LinearLayout>
+</FrameLayout>
+
+// FILE: app/src/main/res/layout/fragment_settings.xml
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/settings"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="24dp"
+        android:layout_gravity="center_horizontal"/>
+
+
+
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/switch_floating_widget"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/show_floating_widget_label"
+        android:textSize="16sp"
+        android:padding="12dp"
+        android:layout_marginBottom="8dp"/>
+
+    <LinearLayout
+        android:id="@+id/layout_floating_widget_settings"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:layout_marginBottom="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="4dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/widget_visibility_label"
+                android:textSize="14sp"/>
+
+            <EditText
+                android:id="@+id/edit_widget_visibility"
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:hint="0–100"
+                android:inputType="number"
+                android:maxLength="3"
+                android:importantForAutofill="no"
+                android:imeOptions="actionDone"/>
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/widget_width_label"
+            android:textSize="14sp"
+            android:layout_marginTop="8dp"/>
+
+        <SeekBar
+            android:id="@+id/seek_widget_width"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="340"
+            android:progress="40"/>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/widget_height_label"
+            android:textSize="14sp"
+            android:layout_marginTop="8dp"/>
+
+        <SeekBar
+            android:id="@+id/seek_widget_height"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="270"
+            android:progress="30"/>
+    </LinearLayout>
+
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/switch_skip_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/show_skip_button_label"
+        android:textSize="16sp"
+        android:padding="12dp"
+        android:layout_marginBottom="8dp"/>
+
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/switch_repeat_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/show_repeat_button_label"
+        android:textSize="16sp"
+        android:padding="12dp"
+        android:layout_marginBottom="8dp"/>
+
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/switch_hide_time"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/hide_time_label"
+        android:textSize="16sp"
+        android:padding="12dp"
+        android:layout_marginBottom="8dp"/>
+
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/switch_delete_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/delete_button_label"
+        android:textSize="16sp"
+        android:padding="12dp"
+        android:layout_marginBottom="8dp"/>
+
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/switch_hide_play"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="hide play"
+        android:textSize="16sp"
+        android:padding="12dp"
+        android:layout_marginBottom="8dp"/>
+
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/switch_timer_pause"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/timer_pause_label"
+        android:textSize="16sp"
+        android:padding="12dp"
+        android:layout_marginBottom="8dp"/>
+
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/switch_cycle_pause"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/cycle_pause_label"
+        android:textSize="16sp"
+        android:padding="12dp"
+        android:layout_marginBottom="8dp"/>
+
+    <LinearLayout
+        android:id="@+id/layout_cycle_pause_settings"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:layout_marginBottom="8dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="4dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/cycle_pause_interval_label"
+                android:textSize="16sp"
+                android:padding="12dp"/>
+
+            <EditText
+                android:id="@+id/edit_cycle_pause_interval"
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:hint="@string/minutes"
+                android:inputType="number"
+                android:maxLength="3"
+                android:importantForAutofill="no"
+                android:imeOptions="actionDone"/>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="4dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/cycle_pause_duration_label"
+                android:textSize="16sp"
+                android:padding="12dp"/>
+
+            <EditText
+                android:id="@+id/edit_cycle_pause_duration"
+                android:layout_width="72dp"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:hint="@string/minutes"
+                android:inputType="number"
+                android:maxLength="3"
+                android:importantForAutofill="no"
+                android:imeOptions="actionDone"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_marginBottom="8dp">
+
+        <TextView
+            android:id="@+id/tv_sections_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/sections_label"
+            android:textSize="16sp"
+            android:padding="12dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"/>
+
+        <LinearLayout
+            android:id="@+id/layout_sections"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="4dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/skip_duration_label"
+                    android:textSize="16sp"
+                    android:padding="12dp"/>
+
+                <EditText
+                    android:id="@+id/edit_skip_duration"
+                    android:layout_width="72dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:hint="@string/seconds"
+                    android:inputType="number"
+                    android:maxLength="3"
+                    android:importantForAutofill="no"
+                    android:imeOptions="actionDone"/>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="4dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/skip_start_offset_label"
+                    android:textSize="16sp"
+                    android:padding="12dp"/>
+
+                <EditText
+                    android:id="@+id/edit_skip_start_offset"
+                    android:layout_width="72dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:hint="@string/seconds"
+                    android:inputType="number"
+                    android:maxLength="3"
+                    android:importantForAutofill="no"
+                    android:imeOptions="actionDone"/>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="4dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/continuous_skip_label"
+                    android:textSize="16sp"
+                    android:padding="12dp"/>
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switch_continuous_skip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="12dp"/>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="4dp">
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/switch_brightness_control"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/brightness_control_label"
+            android:textSize="16sp"
+            android:padding="12dp"/>
+
+        <EditText
+            android:id="@+id/edit_brightness_level"
+            android:layout_width="72dp"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:hint="@string/brightness_level_hint"
+            android:inputType="number"
+            android:maxLength="3"
+            android:importantForAutofill="no"
+            android:imeOptions="actionDone"/>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/layout_brightness_slider"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone"
+        android:layout_marginBottom="16dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
+
+        <SeekBar
+            android:id="@+id/seek_brightness"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100"/>
+    </LinearLayout>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_restore_db"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Восстановить базу данных"
+        android:backgroundTint="#C3C3C3"
+        android:textColor="@android:color/black"
+        android:layout_marginBottom="12dp"/>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_backup_db"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Сохранение базы данных"
+        android:backgroundTint="#C3C3C3"
+        android:textColor="@android:color/black"
+        android:layout_marginBottom="12dp"/>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_delete_db_video"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="delete database"
+        android:backgroundTint="#C3C3C3"
+        android:textColor="@android:color/black"
+        android:layout_marginBottom="12dp"/>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_point_delete"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="точечный delete"
+        android:backgroundTint="#C3C3C3"
+        android:textColor="@android:color/black"
+        android:layout_marginBottom="12dp"/>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_stop"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="stop"
+        android:backgroundTint="#C3C3C3"
+        android:textColor="@android:color/black"
+        android:layout_marginBottom="12dp"/>
+
+    <TextView
+        android:id="@+id/tv_clear_intervals"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="intervals"
+        android:textSize="16sp"
+        android:padding="12dp"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"/>
+
+</LinearLayout>
+</androidx.core.widget.NestedScrollView>
+
+
+// FILE: app/src/main/res/layout/playlist_item.xml
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tv_track_name"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:padding="12dp"
+    android:textColor="@color/white"
+    android:textSize="16sp"
+    android:background="?attr/selectableItemBackground" />
+    
+// FILE: app/src/main/res/drawable/ic_playlist.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android" 
+    android:width="24dp" 
+    android:height="24dp" 
+    android:viewportWidth="24" 
+    android:viewportHeight="24">
+    <path 
+        android:fillColor="#C3C3C3" 
+        android:pathData="M15,6H3v2h12V6zM15,10H3v2h12V10zM3,16h8v-2H3V16zM17,6v8.18c-0.31,-0.11 -0.65,-0.18 -1,-0.18c-1.66,0 -3,1.34 -3,3s1.34,3 3,3s3,-1.34 3,-3V8h3V6H17z"/>
+</vector>
+
+// FILE: app/src/main/res/layout/favorite_item.xml
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tv_favorite_name"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:padding="16dp"
+    android:textColor="@android:color/black"
+    android:textSize="16sp"
+    android:background="?attr/selectableItemBackground" />
+
+// FILE: app/src/main/res/drawable/ic_favorites_button_background.xml
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#C3C3C3"/>
+</shape>
+
+
+// FILE: app/src/main/res/drawable/grey_button_background_simple.xml
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#C3C3C3"/>
+</shape>
+
+// FILE: app/src/main/res/drawable/ic_folder_open.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" 
+android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFF" android:pathData="M10,4H4c-1.1,0 -1.99,0.9 -1.99,2L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8l-2,-2z"/>
+</vector>
+
+// FILE: app/src/main/res/drawable/ic_repeat.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="@android:color/white" android:pathData="M7,7h10v3l4,-4 -4,-4v3H5v6h2V7zM17,17H7v-3l-4,4 4,4v-3h12v-6h-2v4z"/>
+</vector>
+
+// FILE: app/src/main/res/drawable/ic_settings_grey.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#C3C3C3" android:pathData="M19.43,12.98c0.04,-0.32 0.07,-0.64 0.07,-0.98s-0.03,-0.66 -0.07,-0.98l2.11,-1.65c0.19,-0.15 0.24,-0.42 0.12,-0.64l-2,-3.46c-0.12,-0.22 -0.39,-0.3 -0.61,-0.22l-2.49,1c-0.52,-0.4 -1.08,-0.73 -1.69,-0.98l-0.38,-2.65C14.46,2.18 14.25,2 14,2h-4c-0.25,0 -0.46,0.18 -0.49,0.42L9.13,5.07c-0.6,0.25 -1.17,0.58 -1.69,0.98l-2.49,-1c-0.23,-0.09 -0.49,0 -0.61,0.22l-2,3.46c-0.13,0.22 -0.07,0.49 0.12,0.64l2.11,1.65c-0.04,0.32 -0.07,0.65 -0.07,0.98s0.03,0.66 0.07,0.98l-2.11,1.65c-0.19,0.15 -0.24,0.42 -0.12,0.64l2,3.46c0.12,0.22 0.39,0.3 0.61,0.22l2.49,-1c0.52,0.4 1.08,0.73 1.69,0.98l0.38,2.65c0.03,0.24 0.24,0.42 0.49,0.42h4c0.25,0 0.46,-0.18 0.49,-0.42l0.38,-2.65c0.6,-0.25 1.17,-0.58 1.69,-0.98l2.49,1c0.23,0.09 0.49,0 0.61,-0.22l2,-3.46c0.12,-0.22 0.07,-0.49 -0.12,-0.64l-2.11,-1.65zM12,15.5c-1.93,0 -3.5,-1.57 -3.5,-3.5s1.57,-3.5 3.5,-3.5 3.5,1.57 3.5,3.5 -1.57,3.5 -3.5,3.5z"/>
+</vector>
+
+// FILE: app/src/main/res/drawable/ic_play_arrow.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="@android:color/white" android:pathData="M8,5v14l11,-7z"/>
+</vector>
+
+// FILE: app/src/main/res/drawable/ic_skip_next.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:height="24dp"
+    android:width="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#000000" android:pathData="M6,18l8.5,-6L6,6v12zM16,6v12h2V6h-2z" />
+</vector>
+
+// FILE: app/src/main/res/drawable/custom_seekbar.xml
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background"><shape android:shape="line"><stroke android:width="12dp" android:color="#80C3C3C3" /></shape></item>
+    <item android:id="@android:id/progress"><clip><shape android:shape="line"><stroke android:width="12dp" android:color="#C3C3C3" /></shape></clip></item>
+</layer-list>
+
+// FILE: app/src/main/res/drawable/custom_thumb.xml
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#C3C3C3" /><size android:width="12dp" android:height="32dp" /><corners android:radius="6dp" />
+</shape>
+
+// FILE: app/src/main/res/drawable/ic_launcher_background.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#4E4E4E" android:pathData="M0,0h108v108h-108z"/>
+</vector>
+
+// FILE: app/src/main/res/drawable-v24/ic_launcher_foreground.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M0,0h108v108h-108z"/>
+</vector>
+
+// FILE: app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
+
+// FILE: app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
+
+// FILE: app/src/main/res/values/strings.xml
+<resources>
+    <string name="app_name">ExoPlayerExample</string>
+    <string name="settings">Настройки</string>
+    <string name="start_from_label">Пропуск (начать с)</string>
+    <string name="seconds">секунд</string>
+    <string name="show_skip_button_label">Кнопка пропуска</string>
+    <string name="show_repeat_button_label">Кнопка повтора</string>
+    <string name="show_playlist_label">play</string>
+    <string name="hide_time_label">hide</string>
+    <string name="delete_button_label">button delete</string>
+    <string name="change_directory_label">Сменить каталог</string>
+    <string name="show_floating_widget_label">Плавающий виджет</string>
+    <string name="brightness_control_label">Яркость экрана</string>
+    <string name="brightness_level_hint">0–100</string>
+    <string name="timer_pause_label">таймер pause</string>
+    <string name="widget_visibility_label">Видимость (яркость виджета)</string>
+    <string name="widget_width_label">Ширина виджета</string>
+    <string name="widget_height_label">Высота виджета</string>
+    <string name="sections_label">участки</string>
+    <string name="skip_duration_label">протяженность пропуска</string>
+    <string name="skip_start_offset_label">за сколько секунд начать пропуск</string>
+    <string name="continuous_skip_label">непрерывный пропуск</string>
+    <string name="cycle_pause_label">pause</string>
+    <string name="cycle_pause_interval_label">каждые (минут)</string>
+    <string name="cycle_pause_duration_label">продолжительность (минут)</string>
+    <string name="minutes">минут</string>
+</resources>
+
+// FILE: app/src/main/res/values/colors.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="light_gray">#E0E0E0</color>
+    <color name="black">#FF000000</color>
+    <color name="grey_button">#C3C3C3</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="pink_timer_paused">#FFFFD9E6</color>
+</resources>
+
+// FILE: app/src/main/res/values/themes.xml
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.ExoPlayerExample" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/black</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>
+
+// FILE: app/src/main/res/xml/backup_rules.xml
+<?xml version="1.0" encoding="utf-8"?><full-backup-content></full-backup-content>
+
+// FILE: app/src/main/res/xml/data_extraction_rules.xml
+<?xml version="1.0" encoding="utf-8"?><data-extraction-rules></data-extraction-rules>
+
+// FILE: gradlew
+#!/usr/bin/env sh
+PRG="$0"
+while [ -h "$PRG" ] ;
+do ls=`ls -ld "$PRG"`; link=`expr "$ls" : '.*-> \(.*\)$'`; if expr "$link" : '/.*' > /dev/null; then PRG="$link";
+else PRG=`dirname "$PRG"`"/$link"; fi; done
+SAVED="`pwd`"; cd "`dirname \"$PRG\"`/" >/dev/null; APP_HOME="`pwd -P`"; cd "$SAVED" >/dev/null
+APP_NAME="Gradle"; APP_BASE_NAME=`basename "$0"`;
+DEFAULT_JVM_OPTS='"-Xmx64m" "-Xms64m"'
+MAX_FD="maximum"
+warn () { echo "$*" }
+die () { echo; echo "$*"; echo; exit 1 }
+cygwin=false; msys=false; darwin=false;
+nonstop=false
+case "`uname`" in CYGWIN*) cygwin=true;; Darwin*) darwin=true;; MINGW*) msys=true;; NONSTOP*) nonstop=true;; esac
+CLASSPATH=$APP_HOME/gradle/wrapper/gradle-wrapper.jar
+if [ -n "$JAVA_HOME" ] ;
+then if [ -x "$JAVA_HOME/jre/sh/java" ] ; then JAVACMD="$JAVA_HOME/jre/sh/java"; else JAVACMD="$JAVA_HOME/bin/java"; fi; if [ ! -x "$JAVACMD" ] ;
+then die "ERROR: JAVA_HOME is set to an invalid directory: $JAVA_HOME"; fi
+else JAVACMD="java"; which java >/dev/null 2>&1 ||
+die "ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.";
+fi
+if [ "$cygwin" = "false" -a "$darwin" = "false" -a "$nonstop" = "false" ] ; then MAX_FD_LIMIT=`ulimit -H -n`;
+if [ $? -eq 0 ] ; then if [ "$MAX_FD" = "maximum" -o "$MAX_FD" = "max" ] ;
+then MAX_FD="$MAX_FD_LIMIT"; fi; ulimit -n "$MAX_FD"; if [ $? -ne 0 ] ;
+then warn "Could not set maximum file descriptor limit: $MAX_FD"; fi;
+else warn "Could not query maximum file descriptor limit: $MAX_FD_LIMIT"; fi; fi
+if $darwin; then GRADLE_OPTS="$GRADLE_OPTS \"-Xdock:name=$APP_NAME\" \"-Xdock:icon=$APP_HOME/media/gradle.icns\""; fi
+if $cygwin ;
+then APP_HOME=`cygpath --path --mixed "$APP_HOME"`; CLASSPATH=`cygpath --path --mixed "$CLASSPATH"`; JAVACMD=`cygpath --unix "$JAVACMD"`;
+ROOTDIRSRAW=`find -L / -maxdepth 1 -mindepth 1 -type d 2>/dev/null`; SEP=""; for dir in $ROOTDIRSRAW ; do ROOTDIRS="$ROOTDIRS$SEP$dir"; SEP="|"; done;
+OURCYGPATTERN="(^($ROOTDIRS))"; if [ "$GRADLE_CYGPATTERN" != "" ] ; then OURCYGPATTERN="$OURCYGPATTERN|($GRADLE_CYGPATTERN)"; fi; i=0; for arg in "$@" ;
+do CHECK=`echo "$arg"|egrep -c "$OURCYGPATTERN" -`; CHECK2=`echo "$arg"|egrep -c "^-"`;
+if [ $CHECK -ne 0 ] && [ $CHECK2 -eq 0 ] ; then eval "args$i=`cygpath --path --ignore --mixed "$arg"`";
+else eval "args$i=\"$arg\""; fi; i=`expr $i + 1`; done; case $i in 0) set -- ;;
+1) set -- "$args0" ;; 2) set -- "$args0" "$args1" ;; 3) set -- "$args0" "$args1" "$args2" ;;
+4) set -- "$args0" "$args1" "$args2" "$args3" ;; 5) set -- "$args0" "$args1" "$args2" "$args3" "$args4" ;;
+6) set -- "$args0" "$args1" "$args2" "$args3" "$args4" "$args5" ;;
+7) set -- "$args0" "$args1" "$args2" "$args3" "$args4" "$args5" "$args6" ;;
+8) set -- "$args0" "$args1" "$args2" "$args3" "$args4" "$args5" "$args6" "$args7" ;;
+9) set -- "$args0" "$args1" "$args2" "$args3" "$args4" "$args5" "$args6" "$args7" "$args8" ;; esac;
+fi
+save () { for i do printf %s\\n "$i" | sed "s/'/'\\\\''/g;1s/^/'/;\$s/\$/' \\\\/" ; done;
+echo " " }
+APP_ARGS=`save "$@"`
+eval set -- $DEFAULT_JVM_OPTS $JAVA_OPTS $GRADLE_OPTS "\"-Dorg.gradle.appname=$APP_BASE_NAME\"" -classpath "\"$CLASSPATH\"" org.gradle.wrapper.GradleWrapperMain "$APP_ARGS"
+exec "$JAVACMD" "$@"
+
+// FILE: gradlew.bat
+@if "%DEBUG%" == "" @echo off
+@rem ##########################################################################
+@rem  Gradle startup script for Windows
+@rem ##########################################################################
+@if "%OS%"=="Windows_NT" setlocal
+set DIRNAME=%~dp0
+if "%DIRNAME%" == "" set DIRNAME=.
+set APP_BASE_NAME=%~n0
+set APP_HOME=%DIRNAME%
+for %%i in ("%APP_HOME%") do set APP_HOME=%%~fi
+set DEFAULT_JVM_OPTS="-Xmx64m" "-Xms64m"
+if defined JAVA_HOME goto findJavaFromJavaHome
+set JAVA_EXE=java.exe
+%JAVA_EXE% -version >NUL 2>&1
+if "%ERRORLEVEL%" == "0" goto execute
+echo ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
+echo Please set the JAVA_HOME variable in your environment to match the location of your Java installation.
+goto fail
+:findJavaFromJavaHome
+set JAVA_HOME=%JAVA_HOME:"=%
+set JAVA_EXE=%JAVA_HOME%/bin/java.exe
+if exist "%JAVA_EXE%" goto execute
+echo ERROR: JAVA_HOME is set to an invalid directory: %JAVA_HOME%
+echo Please set the JAVA_HOME variable in your environment to match the location of your Java installation.
+goto fail
+:execute
+set CLASSPATH=%APP_HOME%\gradle\wrapper\gradle-wrapper.jar
+"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=%APP_BASE_NAME%" -classpath "%CLASSPATH%" org.gradle.wrapper.GradleWrapperMain %*
+:end
+if "%ERRORLEVEL%"=="0" goto mainEnd
+:fail
+if not "" == "%GRADLE_EXIT_CONSOLE%" exit 1
+exit /b 1
+:mainEnd
+if "%OS%"=="Windows_NT" endlocal
+:omega
